@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const output = resolve(root, '../outputs/desktop-cabinet');
+await mkdir(output, { recursive: true });
+const server = createServer(async (req, res) => {
+  const name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  const file = resolve(root, '.' + (name === '/' ? '/index.html' : name));
+  if (!file.startsWith(resolve(root) + sep)) return res.writeHead(403).end();
+  try {
+    const data = await readFile(file);
+    res.setHeader('Content-Type', {'.js':'application/javascript','.html':'text/html','.css':'text/css','.png':'image/png'}[extname(file)] || 'application/octet-stream');
+    res.end(data);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+let browser;
+try {
+  browser = await chromium.launch({ channel:'chrome', args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1120, height: 800 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => { if (msg.text().includes('Arcade screen renderer failed')) errors.push(msg.text()); });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/?qa=arcade-quarter');
+  await page.waitForFunction(() => window.__UPTIME_VISUAL_QA__?.status === 'ready', null, {timeout:90000});
+  const missing = await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel','pendantLightModel','lavaLampModel','aestheticFloorTileModel','sciFiFloorTileModel'].filter(name=>!UptimeEmpireUI.office3D[name]?.loaded));
+  assert.deepEqual(missing,[],'uploaded model load failures');
+  await page.keyboard.press('e');
+  await page.waitForFunction(() => UptimeEmpireUI.arcade.overlayOpen && !UptimeEmpireUI.office3D.arcadeTransition);
+  const point = (x,y) => page.evaluate(([x,y]) => {
+    const scene = UptimeEmpireUI.office3D, mesh = scene.arcadeDisplay.screen;
+    const {width,height} = mesh.geometry.parameters;
+    const world = mesh.localToWorld(new scene.THREE.Vector3((x/512-.5)*width,(.5-y/384)*height,0)).project(scene.camera);
+    const rect = scene.canvas.getBoundingClientRect();
+    return [rect.left+(world.x+1)*rect.width/2,rect.top+(1-world.y)*rect.height/2];
+  },[x,y]);
+  const click = async (x,y) => page.mouse.click(...await point(x,y));
+  for (const [x,y] of [[0,0],[512,0],[0,384],[512,384]]) {
+    const [px,py] = await point(x,y);
+    assert(px>=0 && px<=1120 && py>=0 && py<=800,'CRT corner outside viewport');
+  }
+  await page.screenshot({path:resolve(output,'menu.png')});
+  const cases = [
+    ['bombmopper',148,84,g=>g.cells.some(c=>c.revealed)],
+    ['stackOverflow',46,90,g=>g.waste.length>0],
+    ['circuitBreaker',143,160,g=>g.lane===0],
+    ['ctrlAltDefeat',72,299,g=>g.turn>1],
+    ['mortalKonfig',294,336,g=>!!g.player.attack || g.player.cooldown>0]
+  ];
+  for (const [i,[id,x,y,check]] of cases.entries()) {
+    await click(200,104+i*43);
+    await page.waitForFunction(id=>UptimeEmpireUI.arcade.currentGameId===id,id);
+    await click(x,y);
+    await page.waitForFunction('(' + check + ')(UptimeEmpireUI.arcade.games["'+id+'"])',null,{timeout:4000});
+    await page.screenshot({path:resolve(output,id+'.png')});
+    assert(await page.evaluate(()=>typeof UptimeEmpireUI.office3D.arcadeScreenRenderer === 'function'),id+' fell back to placeholder');
+    await click(44,29);
+    await page.waitForFunction(()=>!UptimeEmpireUI.arcade.currentGameId);
+  }
+  await click(409,348);
+  await page.waitForFunction(()=>!UptimeEmpireUI.arcade.overlayOpen && !UptimeEmpireUI.office3D.arcadeHold);
+  assert.deepEqual(errors,[]);
+  console.log('Desktop CRT corners, five game inputs, menu and exit passed.');
+} finally { await browser?.close(); await new Promise(ok=>server.close(ok)); }

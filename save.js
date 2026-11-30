@@ -66,6 +66,8 @@
         .every(key => optional(state, key, integer))) return false;
       if (!optional(state, 'generators', value => Array.isArray(value) && value.every(validGenerator))) return false;
       if (!optional(state, 'activeMissions', value => Array.isArray(value) && value.every(validMission))) return false;
+      if (!optional(state, 'arcadeRecords', value => record(value) && numericMap(value.scores) && flagMap(value.clears))) return false;
+      if (!optional(state, 'founderMemories', value => record(value) && Object.values(value).every(string))) return false;
       if (!optional(state, 'activeIncidents', value => Array.isArray(value) && value.every(validIncident))) return false;
       if (!['stats', 'regionLevels', 'missionCooldowns'].every(key => optional(state, key, numericMap))) return false;
       if (!['purchasedUpgrades', 'hiredSpecialists', 'purchasedPrestigeNodes', 'purchasedServices',

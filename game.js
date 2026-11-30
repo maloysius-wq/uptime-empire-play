@@ -22,6 +22,19 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function mergeArcadeRecords(...sources) {
+    const records = { scores: {}, clears: {} };
+    for (const source of sources) {
+      for (const kind of Object.keys(records)) {
+        for (const [id, value] of Object.entries(source?.[kind] || {})) {
+          const count = kind === 'clears' && value === true ? 1 : value;
+          if (Number.isFinite(count) && count >= 0) records[kind][id] = Math.max(records[kind][id] || 0, count);
+        }
+      }
+    }
+    return records;
+  }
+
   function rand(min, max) {
     return min + Math.random() * (max - min);
   }
@@ -304,6 +317,8 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       campaignGoals: {},
       campaignGoalMoments: {},
       debtPaid: 0,
+      founderMemories: {},
+      arcadeRecords: mergeArcadeRecords(),
       officeLightSettings: {},
       radioProfile: { enabled: true, station: 'shuffle', volume: 0.058 },
       missionSlots: 1,
@@ -341,6 +356,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
 
     const merged = deepClone(fresh);
     Object.assign(merged, loaded);
+    merged.arcadeRecords = mergeArcadeRecords(loaded.arcadeRecords);
     merged.version = Math.max(fresh.version, Number(loaded.version) || 0);
 
     merged.generators = DATA.generatorDefs.map(def => {
@@ -407,6 +423,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       return acc;
     }, {});
 
+    if (merged.campaignGoals?.['debt-free']) merged.purchasedCosmetics.office['framed-cert'] = true;
     merged.equippedCosmetics = {
       outfit: ((loaded.equippedCosmetics || {}).outfit) || 'default',
       wallFinish: ((loaded.equippedCosmetics || {}).wallFinish) || 'default',
@@ -608,6 +625,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       const previousOwner = window.UptimeEmpireSave.isWriterOwner();
       try {
         const candidate = mergeState(incoming);
+        candidate.arcadeRecords = mergeArcadeRecords(previous?.arcadeRecords, candidate.arcadeRecords);
         if (!window.UptimeEmpireSave.claimWriter()) return false;
         this.state = candidate;
         this.readOnly = false;
@@ -955,14 +973,21 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       }
       if (passive > 0) this.addCredits(passive);
       this.tickIncidents(Math.max(0, elapsedSec - cappedSec), true);
-      const completedMissions = this.tickMissions(elapsedSec, true);
+      const completedMissions = [];
+      let missionTime = elapsedSec;
+      while (missionTime > 0) {
+        const speed = this.state.multipliers.missionSpeed;
+        const next = Math.min(missionTime, ...this.state.activeMissions.map(m => Math.max(0, m.remaining / speed)));
+        this.state.incidentShieldRemaining = Math.max(0, this.state.incidentShieldRemaining - next);
+        completedMissions.push(...this.tickMissions(next, true));
+        missionTime -= next;
+      }
       this.state.generators.forEach(gen => {
         if (gen.automated || !gen.running) return;
         const def = this.getDef(gen.id);
         gen.progress += elapsedSec;
         if (gen.progress >= this.getCycleTime(def)) this.maybeAwardCycle(def, gen);
       });
-      if (this.state.incidentShieldRemaining > 0) this.state.incidentShieldRemaining = Math.max(0, this.state.incidentShieldRemaining - elapsedSec);
       if ((passive > 0 || (completedMissions && completedMissions.length)) && window.UptimeEmpireUI) {
         const parts = [];
         if (passive > 0) parts.push(`${this.formatNumber(passive)} CC`);
@@ -1240,6 +1265,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       if (this.state.credits < cost) return { ok: false, reason: 'credits' };
       this.state.credits -= cost;
       gen.managerHired = true;
+      this.recordFounderMemory('manager', `${def.managerName} took the first shift at ${def.name}.`);
       gen.automated = true;
       gen.running = false;
       gen.progress = 0;
@@ -1592,6 +1618,8 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
         officeLightSettings: deepClone(this.state.officeLightSettings),
         radioProfile: deepClone(this.state.radioProfile),
         debtPaid: this.state.debtPaid,
+        founderMemories: this.state.founderMemories,
+        arcadeRecords: mergeArcadeRecords(this.state.arcadeRecords),
         soundEnabled: this.state.soundEnabled,
         graphicsQuality: this.state.graphicsQuality,
         officeTier: this.state.officeTier,
@@ -1625,6 +1653,8 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       this.state.officeLightSettings = preserved.officeLightSettings;
       this.state.radioProfile = preserved.radioProfile;
       this.state.debtPaid = preserved.debtPaid;
+      this.state.founderMemories = preserved.founderMemories;
+      this.state.arcadeRecords = preserved.arcadeRecords;
       this.state.soundEnabled = preserved.soundEnabled;
       this.state.graphicsQuality = preserved.graphicsQuality;
       syncPlacementCompatibility(this.state);
@@ -1662,12 +1692,18 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       return { total, paid, remaining: total - paid, complete };
     },
 
+    recordFounderMemory(key, message) {
+      this.state.founderMemories ||= {};
+      if (!this.state.founderMemories[key]) this.state.founderMemories[key] = message;
+    },
+
     repayDebt(amount) {
       if (!Number.isFinite(amount) || amount <= 0 || this.getDebtStatus().complete) return { ok: false, reason: 'amount' };
       const payment = Math.min(amount, this.getDebtStatus().remaining, this.state.credits);
       if (payment <= 0) return { ok: false, reason: 'credits' };
       this.state.credits -= payment;
       this.state.debtPaid += payment;
+      this.recordFounderMemory('payment', `First loan payment: ${this.formatNumber(payment)} CC.`);
       this.pushConsoleLog(`Launch debt repayment: ${this.formatNumber(payment)} CC. Remaining: ${this.formatNumber(this.getDebtStatus().remaining)} CC.`, 'system');
       this.save(false);
       return { ok: true, paid: payment, remaining: this.getDebtStatus().remaining };
@@ -1719,7 +1755,10 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       if (this.state.innovationPoints < (def.costIp || 0)) return { ok: false, reason: 'ip' };
       if (this.state.ipFragments < (def.costFragments || 0)) return { ok: false, reason: 'fragments' };
       this.state.credits -= this.getCampaignGoalCreditCost(def);
-      if (id === 'debt-free') this.state.debtPaid = def.costCredits;
+      if (id === 'debt-free') {
+        this.state.debtPaid = def.costCredits;
+        this.state.purchasedCosmetics.office['framed-cert'] = true;
+      }
       if (def.costResearch) this.spendResearch(def.costResearch);
       if (def.costIp) this.state.innovationPoints -= def.costIp;
       if (def.costFragments) this.state.ipFragments -= def.costFragments;
@@ -1903,12 +1942,22 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       const safeZone = normalizePlacementZone(PLACEMENT_ZONE_BY_DECOR_ID[getDecorBaseId(instanceId)] || zone);
       const savedPlacement = normalizeCosmeticPlacement(safeZone, placement);
       if (!savedPlacement) return false;
+      this.lastPlacementEdit = { state: this.state, before: deepClone(this.state.cosmeticPlacements) };
       if (!this.state.cosmeticPlacements) this.state.cosmeticPlacements = emptyPlacementBuckets();
       PLACEMENT_ZONES.forEach(otherZone => {
         if (!this.state.cosmeticPlacements[otherZone]) this.state.cosmeticPlacements[otherZone] = {};
         if (otherZone !== safeZone) delete this.state.cosmeticPlacements[otherZone][instanceId];
       });
       this.state.cosmeticPlacements[safeZone][instanceId] = savedPlacement;
+      syncPlacementCompatibility(this.state);
+      this.save(false);
+      return true;
+    },
+
+    undoPlacement() {
+      if (this.readOnly || this.lastPlacementEdit?.state !== this.state) return false;
+      this.state.cosmeticPlacements = this.lastPlacementEdit.before;
+      this.lastPlacementEdit = null;
       syncPlacementCompatibility(this.state);
       this.save(false);
       return true;

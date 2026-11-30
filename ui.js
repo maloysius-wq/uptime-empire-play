@@ -18,6 +18,7 @@
     'ops-workbench': 'floor', 'sidecar-table': 'floor', 'display-shelf': 'floor', 'lab-shelving': 'floor'
   };
   const WORLD_OPERATION_FIXTURES = {
+    loanAgreement: { id: 'loanAgreement', name: 'Original Loan Agreement', zone: 'wall' },
     missionBoard: { id: 'missionBoard', name: 'Mission Board', zone: 'wall' },
     network: { id: 'network', name: 'Uplink Map', zone: 'wall' },
     founderRelay: { id: 'founderRelay', name: 'Founder\'s Relay', zone: 'wall' }
@@ -1079,6 +1080,11 @@ const WORKSPACE_SECTION_DEFS = {
       }
 
       document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && this.office3D?.moveMode && !this.office3D?.placementMode) {
+          e.preventDefault();
+          if (this.app.undoPlacement()) { this.renderOffice(); this.toast('Last placement restored.'); }
+          return;
+        }
         if (this.arcade && (this.arcade.overlayOpen || this.arcade.holdView)) {
           if (e.key === 'Escape') {
             e.preventDefault();
@@ -1746,6 +1752,12 @@ const WORKSPACE_SECTION_DEFS = {
           : activeMissionCount
             ? `${activeMissionCount} mission${activeMissionCount === 1 ? '' : 's'} active. NOC tracking is live.`
             : `${this.app.getAvailableMissionTeams()} team${this.app.getAvailableMissionTeams() === 1 ? '' : 's'} available. Check the mission board.`;
+        if (!activeIncidentCount && !state.totalManagers) {
+          const first = state.generators[0];
+          this.els.worldHudContext.textContent = first.owned === 0 ? 'Use the desk to buy your first Home Lab Node.'
+            : first.running ? 'Your node is working. Hire its manager to keep it running.'
+            : 'Run the Home Lab Node at your desk to earn credits.';
+        }
       }
       if (this.els.mobileCreditsValue) this.els.mobileCreditsValue.textContent = `${this.app.formatNumber(state.credits)} CC`;
       if (this.els.mobileRateValue) this.els.mobileRateValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC`;
@@ -1891,6 +1903,10 @@ const WORKSPACE_SECTION_DEFS = {
       const current = this.app.getGeneratorPotentialPerSecond(def, gen);
       const projected = this.app.getGeneratorPotentialPerSecond(def, { ...gen, owned: gen.owned + qty });
       const delta = Math.max(0, projected - current);
+      if (gen.automated && delta > 0 && def.id) {
+        const seconds = this.app.costForQuantity(def, gen.owned, qty) / delta;
+        return `+${this.app.formatNumber(delta)} CC/s auto · pays back in ${this.app.formatDuration(seconds)}`;
+      }
       return `+${this.app.formatNumber(delta)} CC/s ${gen.automated ? 'auto' : 'potential'}`;
     },
 
@@ -1969,6 +1985,16 @@ const WORKSPACE_SECTION_DEFS = {
         if (lockEl) {
           lockEl.textContent = lockMsg;
           lockEl.classList.toggle('hidden', !lockMsg);
+          const shortfall = capUse * Math.max(1, qty) - this.app.getRemainingCapacity();
+          if (unlocked && shortfall > 0) {
+            lockEl.classList.remove('hidden');
+            const link = document.createElement('button');
+            link.type = 'button';
+            link.className = 'soft-btn small';
+            link.textContent = `Needs ${this.app.formatNumber(shortfall)} more capacity · Regions`;
+            link.onclick = () => { this.app.changePanel('network'); this.app.changeWorkspaceSection('regions'); };
+            lockEl.append(link);
+          }
         }
 
         DATA.milestoneDefs.forEach(m => {
@@ -2241,8 +2267,8 @@ const WORKSPACE_SECTION_DEFS = {
       if (this.els.commandMetricInnovation) this.els.commandMetricInnovation.textContent = `${this.app.formatNumber(state.innovationPoints)} IP`;
       if (this.els.commandMetricOverhaul) this.els.commandMetricOverhaul.textContent = `${this.app.formatNumber(this.app.getPrestigeGain())} IP`;
       if (this.els.commandMetricDebt) {
-        const remaining = debtGoal ? Math.max(0, (debtGoal.costCredits || 0) - state.credits) : 0;
-        this.els.commandMetricDebt.textContent = debtCleared ? 'Paid' : `${this.app.formatNumber(remaining)} CC gap`;
+        const remaining = this.app.getDebtStatus().remaining;
+        this.els.commandMetricDebt.textContent = debtCleared ? 'Paid' : remaining ? `${this.app.formatNumber(remaining)} CC remaining` : 'File paperwork';
       }
       if (!this.els.commandActionList) return;
 
@@ -2971,11 +2997,44 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     setArcadeScore(id, value) {
-      if (!this.arcade) return 0;
-      const next = Math.max(this.getArcadeScore(id), Math.floor(value || 0));
-      this.arcade.scores[id] = next;
-      try { window.localStorage.setItem('uptime_empire_arcade_scores_v1', JSON.stringify(this.arcade.scores)); } catch (_e) {}
-      return next;
+      if (!this.arcadeGameDef(id)) return 0;
+      const records = this.collectArcadeRecords();
+      const game = this.arcade.games[id];
+      if (Number.isFinite(value)) records.scores[id] = Math.max(records.scores[id] || 0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(value)));
+      if (game?.won && !records.clears[id]) {
+        records.clears[id] = true;
+        game.firstClear = true;
+      }
+      this.publishArcadeRecords(records);
+      this.app?.save?.();
+      return this.getArcadeScore(id);
+    },
+
+    collectArcadeRecords(extra) {
+      const read = key => {
+        try { return JSON.parse(window.localStorage.getItem('uptime_empire_arcade_' + key + '_v1')); } catch (_) { return null; }
+      };
+      const result = { scores: {}, clears: {} };
+      for (const source of [this.arcade, this.app?.state?.arcadeRecords, { scores: read('scores'), clears: read('clears') }, extra]) {
+        for (const { id } of this.arcade.catalog) {
+          const score = source?.scores?.[id];
+          if (Number.isFinite(score) && score >= 0) result.scores[id] = Math.max(result.scores[id] || 0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(score)));
+          if (source?.clears?.[id] === true || Number(source?.clears?.[id]) > 0) result.clears[id] = true;
+        }
+      }
+      return result;
+    },
+
+    publishArcadeRecords(records) {
+      Object.assign(this.arcade, records);
+      if (this.app?.state) this.app.state.arcadeRecords = records;
+      for (const field of ['scores', 'clears']) {
+        const key = 'uptime_empire_arcade_' + field + '_v1';
+        const json = JSON.stringify(records[field], this.arcade.catalog.map(game => game.id));
+        try {
+          if (window.localStorage.getItem(key) !== json) window.localStorage.setItem(key, json);
+        } catch (_) {}
+      }
     },
 
     showOfflineSummary(summary) {
@@ -3028,7 +3087,6 @@ const WORKSPACE_SECTION_DEFS = {
       this.office3D?.setArcadeScreenState(holdView && heldGame
         ? { mode: 'paused', title: heldGame.title }
         : { mode: 'attract', title: 'UPTIME ARCADE' });
-      if (!holdView) this.office3D?.setArcadeScreenRenderer(null);
       document.body.classList.remove('arcade-active');
       if (this.els.officeScene) {
         this.els.officeScene.classList.toggle('arcade-focus', !!holdView);
@@ -3139,9 +3197,10 @@ const WORKSPACE_SECTION_DEFS = {
       const x = Math.max(0, Math.min(512, u * 512));
       const y = Math.max(0, Math.min(384, v * 384));
       if (!arcade.currentGameId) {
-        if (y > 330) { this.leaveArcade(false); return; }
-        const index = Math.floor((y - 86) / 43);
-        if (index >= 0 && index < arcade.catalog.length) {
+        if (y >= 336 && y <= 360 && x >= 338 && x < 480) { this.leaveArcade(false); return; }
+        if (y >= 336 && y <= 360 && x >= 32 && x <= 174) { this.openArcadeGame(arcade.catalog[arcade.cabinetMenuIndex || 0].id); return; }
+        const index = Math.floor((y - 81) / 43);
+        if (x >= 32 && x < 480 && y >= 81 && (y - 81) % 43 < 33 && index < arcade.catalog.length) {
           arcade.cabinetMenuIndex = index;
           this.openArcadeGame(arcade.catalog[index].id);
         }
@@ -3176,16 +3235,16 @@ const WORKSPACE_SECTION_DEFS = {
         return;
       }
       if (id === 'stackOverflow') {
-        if (y > 334) {
+        if (y >= 334 && y < 358) {
           const actions = ['new', 'undo', 'hint', 'auto'];
           const index = Math.floor((x - 96) / 82);
-          if (actions[index]) this.handleSolitaireAction(actions[index]);
+          if (actions[index] && (x - 96) % 82 < 70) this.handleSolitaireAction(actions[index]);
           return;
         }
-        if (y >= 58 && y <= 118) {
+        if (y >= 58 && y < 124) {
           if (x >= 22 && x <= 74) this.handleSolitaireAction('draw');
           else if (x >= 82 && x <= 134) this.handleSolitaireAction('selectWaste');
-          else if (x >= 254 && x <= 462) {
+          else if (x >= 254 && x < 462) {
             const suits = ['H', 'D', 'C', 'S'];
             const suit = suits[Math.floor((x - 254) / 52)];
             this.handleSolitaireAction(arcade.selectedSolitaire ? 'toFoundation' : 'selectFoundation', suit);
@@ -3194,9 +3253,10 @@ const WORKSPACE_SECTION_DEFS = {
         }
         if (y >= 126 && y < 322) {
           const pile = Math.floor((x - 18) / 70);
-          if (pile >= 0 && pile < 7) {
+          if (pile >= 0 && pile < 7 && (x - 18) % 70 < 52) {
             const cards = game.tableau[pile] || [];
-            const offset = Math.min(16, Math.max(10, (176 - 56) / Math.max(1, cards.length)));
+            const offset = this.cabinetCardStep(cards.length);
+            if (y >= 192 + Math.max(0, cards.length - 1) * offset) return;
             const index = Math.max(0, Math.min(cards.length - 1, Math.floor((y - 126) / offset)));
             if (cards.length) this.handleSolitaireAction('selectTableau', pile, index);
             else this.handleSolitaireAction('toTableau', pile);
@@ -3205,16 +3265,16 @@ const WORKSPACE_SECTION_DEFS = {
         return;
       }
       if (id === 'circuitBreaker') {
-        if (y > 88 && y < 312) game.lane = Math.max(0, Math.min(2, Math.floor((x - 124) / 88)));
+        if (y >= 58 && y < 316 && x >= 124 && x < 388) game.lane = Math.floor((x - 124) / 88);
         return;
       }
       if (id === 'ctrlAltDefeat') {
         const actions = ['attack', 'patch', 'overclock', 'firewall'];
         const index = Math.floor((x - 28) / 114);
-        if (y > 276 && y < 330 && actions[index]) this.handleRpgAction(actions[index]);
+        if (y >= 278 && y < 320 && actions[index] && (x - 28) % 114 < 106) this.handleRpgAction(actions[index]);
         return;
       }
-      if (id === 'mortalKonfig' && y > 310) {
+      if (id === 'mortalKonfig' && y >= 320 && y < 354 && x >= 10 && x < 496 && (x - 10) % 82 < 76) {
         const action = Math.max(0, Math.min(5, Math.floor((x - 10) / 82)));
         if (game.player.stun > 0) return;
         arcade.touchFighter = { key: ['a', 'd', 'w', 'j', 'k', 'l'][action], ttl: action === 5 ? 0.32 : 0.18 };
@@ -3232,7 +3292,8 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.strokeStyle = 'rgba(255,79,216,0.72)'; ctx.lineWidth = 2; ctx.strokeRect(16, 16, 480, 352);
       ctx.fillStyle = 'rgba(69,247,255,0.12)';
       for (let y = 28; y < 370; y += 12) ctx.fillRect(20, y, 472, 1);
-      if (!this.arcade?.currentGameId) this.renderCabinetArcadeMenu(ctx, time);
+      if (!this.arcade.overlayOpen && !this.arcade.holdView) this.renderCabinetAttract(ctx, time);
+      else if (!this.arcade?.currentGameId) this.renderCabinetArcadeMenu(ctx, time);
       else this.renderCabinetArcadeGame(ctx, this.arcade.currentGameId, time);
       ctx.restore();
     },
@@ -3242,7 +3303,38 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = color;
       ctx.font = `700 ${size}px "Courier New", monospace`;
-      ctx.fillText(String(text), x, y);
+      const room = align === 'center' ? 2 * Math.min(x - 18, 494 - x) : align === 'right' ? x - 18 : 494 - x;
+      ctx.fillText(String(text), x, y, Math.max(24, room));
+    },
+
+    cabinetCardStep(count) {
+      return Math.min(16, Math.floor(104 / Math.max(1, count - 1)));
+    },
+
+    drawCabinetSprite(ctx, id, x, y, scale, accent) {
+      const sprites = this.arcade.spriteAtlas;
+      const colors = ['', '#111828', accent, '#f7f0d2', '#ff866b'];
+      sprites[id].forEach((row, dy) => {
+        for (let dx = 0; dx < row.length; dx++) {
+          if (row[dx] === '0') continue;
+          ctx.fillStyle = colors[row[dx]];
+          ctx.fillRect(x + dx * scale, y + dy * scale, scale, scale);
+        }
+      });
+    },
+
+    renderCabinetAttract(ctx, time) {
+      const index = Math.floor(time / 4) % this.arcade.catalog.length;
+      const game = this.arcade.catalog[index];
+      this.drawCabinetText(ctx, 'UPTIME ARCADE', 256, 56, 32, '#fff3cd', 'center');
+      for (let x = 32; x < 480; x += 16) {
+        ctx.fillStyle = (Math.floor(time * 4) + x / 16) % 3 ? '#345169' : game.accent;
+        ctx.fillRect(x, 82, 8, 3); ctx.fillRect(x, 300, 8, 3);
+      }
+      this.drawCabinetSprite(ctx, game.id, 208, 105, 8, game.accent);
+      this.drawCabinetText(ctx, game.title.toUpperCase(), 256, 231, 24, game.accent, 'center');
+      this.drawCabinetText(ctx, 'HOUSE RECORD   ' + this.getArcadeScore(game.id), 256, 268, 14, '#ffeabc', 'center');
+      this.drawCabinetText(ctx, 'SELECT CABINET TO PLAY', 256, 338, 14, '#cbebf0', 'center');
     },
 
     renderCabinetArcadeMenu(ctx, time) {
@@ -3252,14 +3344,19 @@ const WORKSPACE_SECTION_DEFS = {
       arcade.catalog.forEach((game, index) => {
         const y = 97 + index * 43;
         const selected = index === arcade.cabinetMenuIndex;
-        if (selected) { ctx.fillStyle = 'rgba(255,79,216,0.24)'; ctx.fillRect(32, y - 16, 448, 33); }
-        this.drawCabinetText(ctx, selected ? '>' : ' ', 42, y, 17, selected ? '#ff4fd8' : '#9fe8ff');
-        this.drawCabinetText(ctx, `${String(index + 1).padStart(2, '0')} ${game.title.toUpperCase()}`, 63, y, 16, selected ? '#f7fbff' : '#a8eaff');
-        this.drawCabinetText(ctx, game.genre, 472, y, 10, game.accent, 'right');
+        ctx.fillStyle = selected ? '#233d50' : '#101d29'; ctx.fillRect(32, y - 16, 448, 33);
+        ctx.fillStyle = game.accent; ctx.fillRect(32, y - 16, selected ? 5 : 2, 33);
+        this.drawCabinetSprite(ctx, game.id, 46, y - 12, 2, game.accent);
+        this.drawCabinetText(ctx, game.title.toUpperCase(), 82, y - 4, 15, selected ? '#fff5d1' : '#c6dde5');
+        this.drawCabinetText(ctx, game.genre, 83, y + 9, 8, game.accent);
+        this.drawCabinetText(ctx, 'HI ' + this.getArcadeScore(game.id), 469, y - 3, 12, '#ffe7a0', 'right');
+        if (arcade.clears[game.id]) this.drawCabinetText(ctx, 'CLEAR MEDAL', 469, y + 9, 8, game.accent, 'right');
       });
       const selected = arcade.catalog[arcade.cabinetMenuIndex];
-      this.drawCabinetText(ctx, selected.desc.toUpperCase(), 256, 324, 10, '#d5efff', 'center');
-      this.drawCabinetText(ctx, `HI ${this.getArcadeScore(selected.id)}   //   ENTER TO PLAY   //   ESC OR TAP HERE TO EXIT`, 256, 348, 10, '#7dff68', 'center');
+      this.drawCabinetText(ctx, selected.controls.toUpperCase(), 256, 314, 11, '#d5efff', 'center');
+      this.drawCabinetText(ctx, 'ENTER / PLAY', 42, 348, 12, '#7dff68');
+      ctx.fillStyle = '#233d50'; ctx.fillRect(338, 336, 142, 24);
+      this.drawCabinetText(ctx, 'EXIT CABINET', 409, 348, 11, '#d5efff', 'center');
       if (Math.floor(time * 1.4) % 2) this.drawCabinetText(ctx, 'READY', 462, 42, 9, '#ff4fd8', 'right');
     },
 
@@ -3292,7 +3389,7 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.strokeStyle = won ? '#7dff68' : '#ff5a6d'; ctx.lineWidth = 4; ctx.strokeRect(74, 104, 364, 190);
       ctx.strokeStyle = won ? 'rgba(125,255,104,0.34)' : 'rgba(255,90,109,0.34)'; ctx.lineWidth = 1; ctx.strokeRect(84, 114, 344, 170);
       this.drawCabinetText(ctx, won ? 'RUN CLEAR' : 'GAME OVER', 256, 148, 31, won ? '#7dff68' : '#ff5a6d', 'center');
-      this.drawCabinetText(ctx, won ? 'SCORE CARRIES INTO THE NEXT RUN' : 'RUN SCORE BANKED. NEXT RUN STARTS FRESH.', 256, 178, 10, '#d5efff', 'center');
+      this.drawCabinetText(ctx, game.firstClear ? 'FIRST CLEAR MEDAL AWARDED' : won ? 'SCORE CARRIES INTO THE NEXT RUN' : 'RUN SCORE BANKED. NEXT RUN STARTS FRESH.', 256, 178, 10, '#d5efff', 'center');
       this.drawCabinetText(ctx, `SCORE ${Math.floor(game.score || 0)}   //   HI ${this.getArcadeScore(this.arcade.currentGameId)}`, 256, 198, 11, '#ffd34d', 'center');
       ctx.fillStyle = won ? 'rgba(125,255,104,0.20)' : 'rgba(255,90,109,0.20)'; ctx.fillRect(158, 220, 196, 40);
       ctx.strokeStyle = won ? '#7dff68' : '#ff5a6d'; ctx.lineWidth = 2; ctx.strokeRect(158, 220, 196, 40);
@@ -3355,7 +3452,7 @@ const WORKSPACE_SECTION_DEFS = {
       game.tableau.forEach((pile, pileIndex) => {
         const x = 18 + pileIndex * 70;
         if (!pile.length) { ctx.strokeStyle = '#345367'; ctx.strokeRect(x, 126, 52, 66); return; }
-        const offset = Math.min(16, Math.max(10, (176 - 56) / Math.max(1, pile.length)));
+        const offset = this.cabinetCardStep(pile.length);
         pile.forEach((card, index) => this.drawCabinetCard(ctx, card, x, 126 + index * offset, this.arcade.selectedSolitaire?.source === 'tableau' && this.arcade.selectedSolitaire.pile === pileIndex && this.arcade.selectedSolitaire.index === index));
       });
       this.drawCabinetText(ctx, (game.message || '').toUpperCase(), 256, 307, 9, '#d5efff', 'center');
@@ -3400,8 +3497,22 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.restore();
     },
 
+    drawArcadeStage(ctx, lower, x, y, width, height) {
+      if (typeof Image === 'undefined') return;
+      if (!this.arcadeStageAtlas) {
+        this.arcadeStageAtlas = new Image();
+        this.arcadeStageAtlas.src = 'assets/arcade-stages.png';
+      }
+      const atlas = this.arcadeStageAtlas;
+      if (atlas.complete && atlas.naturalWidth) {
+        const half = atlas.naturalHeight / 2;
+        ctx.drawImage(atlas, 0, lower ? half : 0, atlas.naturalWidth, half, x, y, width, height);
+      }
+    },
+
     renderCabinetRpg(ctx, game) {
       if (!game) return;
+      this.drawArcadeStage(ctx, true, 24, 115, 464, 122);
       const hp = (value, max, x, y, width, color, flip = false) => {
         ctx.fillStyle = '#263446'; ctx.fillRect(x, y, width, 12);
         const fill = Math.max(0, value / max) * width;
@@ -3434,7 +3545,8 @@ const WORKSPACE_SECTION_DEFS = {
 
     renderCabinetFighter(ctx, game) {
       if (!game) return;
-      ctx.fillStyle = '#17142d'; ctx.fillRect(22, 58, 468, 246); ctx.fillStyle = '#0d1020'; ctx.fillRect(22, 266, 468, 38);
+      ctx.fillStyle = '#17142d'; ctx.fillRect(22, 58, 468, 246);
+      this.drawArcadeStage(ctx, false, 22, 106, 468, 198);
       const bar = (x, hp, max, color, flip = false) => { ctx.fillStyle = '#263446'; ctx.fillRect(x, 65, 166, 12); ctx.fillStyle = color; const width = Math.max(0, hp / max) * 166; ctx.fillRect(flip ? x + 166 - width : x, 65, width, 12); };
       bar(34, game.player.hp, game.player.maxHp, '#ffd34d'); bar(312, game.enemy.hp, game.enemy.maxHp, '#ff5a6d', true);
       this.drawCabinetText(ctx, `TIER ${game.tier}  ROUND ${game.round}  AI X${(game.aiSkill || 1).toFixed(2)}  WINS ${game.wins}-${game.enemyWins}  SCORE ${game.score}`, 256, 93, 9, '#d5efff', 'center');
@@ -3474,12 +3586,31 @@ const WORKSPACE_SECTION_DEFS = {
           ctx.fillRect(11, -46, 15, 8);
           ctx.fillRect(-26, -46, 15, 8);
         }
+        // Keep the head and jacket anchored to the same hips as the attack poses.
+        const rival = unit === game.enemy;
+        const pixels = [
+          '00001111110000','00012222221000','00012222222100','00013333333100',
+          '00014444554100','00001155551000','00000155110000','00111222221100',
+          '01222133222210','12222132222321','01222132222310','00122132222100',
+          '00122132222100','00121111121100','00113311331100'
+        ];
+        const palette = ['', '#171a2a', paint, rival ? '#973947' : '#996527', '#193045', '#ffcf9f'];
+        for (let row = 0; row < pixels.length; row++) {
+          for (let col = 0; col < pixels[row].length; col++) {
+            const ink = Number(pixels[row][col]);
+            if (ink) { ctx.fillStyle = palette[ink]; ctx.fillRect(-21 + col * 3, -72 + row * 3, 3, 3); }
+          }
+        }
+        ctx.fillStyle = '#253144'; ctx.fillRect(-11,-24,8,19); ctx.fillRect(-14,-6,13,6);
+        if(action !== 'kick') { ctx.fillRect(4,-24,8,15); ctx.fillRect(4,-8,15,8); }
+        if (rival) { ctx.fillStyle='#cbddeb'; ctx.fillRect(-11,-74,6,6); ctx.fillRect(4,-74,6,6); }
+        else { ctx.fillStyle='#fff2b0'; ctx.fillRect(-13,-70,19,3); ctx.fillRect(-17,-57,7,3); }
         ctx.restore();
         this.drawCabinetText(ctx, label, x, y + 13, 8, '#fff', 'center');
       };
       fighter(game.player, '#ffd34d', 'ADMIN'); fighter(game.enemy, '#ff5a6d', 'KERNEL');
       ['LEFT', 'RIGHT', 'JUMP', 'PUNCH', 'KICK', 'BLOCK'].forEach((label, index) => { const x = 10 + index * 82; ctx.fillStyle = 'rgba(255,90,109,0.18)'; ctx.fillRect(x, 320, 76, 34); ctx.strokeStyle = '#ff5a6d'; ctx.strokeRect(x, 320, 76, 34); this.drawCabinetText(ctx, label, x + 38, 337, 8, '#ffd4dc', 'center'); });
-      this.drawCabinetText(ctx, game.message.toUpperCase(), 256, 370, 9, game.over ? (game.won ? '#7dff68' : '#ff5a6d') : '#d5efff', 'center');
+      this.drawCabinetText(ctx, game.message.toUpperCase(), 256, 362, 9, game.over ? (game.won ? '#7dff68' : '#ff5a6d') : '#d5efff', 'center');
     },
 
 
@@ -3661,9 +3792,6 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     initArcade() {
-      const storedScores = (() => {
-        try { return JSON.parse(window.localStorage.getItem('uptime_empire_arcade_scores_v1') || '{}') || {}; } catch (_e) { return {}; }
-      })();
       const catalog = [
         { id: 'bombmopper', title: 'Bombmopper', badge: 'BM', cabinet: '01', genre: 'GRID SWEEP', difficulty: 'TACTICAL', controls: 'Click reveal, hold or right-click to flag', accent: '#45f7ff', accentSoft: 'rgba(69,247,255,0.18)', desc: 'Sweep a volatile server floor. First click is safe, flags matter, chain clears pay out.' },
         { id: 'stackOverflow', title: 'Stack Overflow', badge: 'SO', cabinet: '02', genre: 'KLONDIKE', difficulty: 'PATIENT', controls: 'Draw, click cards, Auto, Undo, Hint', accent: '#ff4fd8', accentSoft: 'rgba(255,79,216,0.17)', desc: 'A full click-to-move Klondike table dressed like a late-night terminal panic.' },
@@ -3691,9 +3819,42 @@ const WORKSPACE_SECTION_DEFS = {
           ctrlAltDefeat: null,
           mortalKonfig: null
         },
-        scores: storedScores,
+        scores: {}, clears: {},
+        spriteAtlas: {
+          bombmopper: ['000004400000','000043040000','000001100000','000122210000','001233221000','012332222100','012222222100','012222212100','001222211000','000111110000'],
+          stackOverflow: ['000011111110','000133333310','001222222310','001233332310','011232232310','133333322310','133443311110','134444310000','133443310000','111111110000'],
+          circuitBreaker: ['000022220000','000233332000','001233332100','012211112210','012233332210','111222222111','112244442211','112222222211','011001100110','000004400000'],
+          ctrlAltDefeat: ['001111111100','012222222210','012111111210','012133131210','012111111210','012222242210','001111111100','000033330000','002222222200','011111111110'],
+          mortalKonfig: ['000003333000','000032222300','000034444300','003332222300','032222222230','032332222230','003322222300','000022332200','000022002200','000111001110']
+        },
         catalog
       };
+      this.publishArcadeRecords(this.collectArcadeRecords());
+      // Imports, prestige, and writer handoffs replace the entire state. Stage
+      // records in the candidate, but publish them only after a successful save.
+      if (this.app?.save && !this.arcadeSaveBound) {
+        const save = this.app.save.bind(this.app);
+        this.app.save = (...args) => {
+          const records = this.collectArcadeRecords();
+          this.app.state.arcadeRecords = records;
+          const ok = save(...args);
+          if (ok) this.publishArcadeRecords(records);
+          return ok;
+        };
+        this.arcadeSaveBound = true;
+      }
+      if (!this.arcadeStorageBound) {
+        window.addEventListener('storage', event => {
+          const field = { uptime_empire_arcade_scores_v1: 'scores', uptime_empire_arcade_clears_v1: 'clears' }[event.key];
+          if (!field && event.key !== DATA.STORAGE_KEY) return;
+          try {
+            const incoming = JSON.parse(event.newValue);
+            this.publishArcadeRecords(this.collectArcadeRecords(field ? { [field]: incoming } : incoming?.arcadeRecords));
+          } catch (_) {}
+        });
+        this.arcadeStorageBound = true;
+      }
+      this.office3D?.setArcadeScreenRenderer((ctx, w, h, t) => this.renderCabinetArcade(ctx, w, h, t));
     },
 
     arcadePerfNow() {
@@ -5640,8 +5801,9 @@ const WORKSPACE_SECTION_DEFS = {
         const isFinishCategory = category === 'wallFinish' || category === 'floorFinish' || category === 'deskFinish' || category === 'chairFinish';
         const previewClasses = `cosmetic-preview${isFinishCategory ? ' finish-swatch' : ''}`;
         const previewStyle = isFinishCategory ? ` style="${this.getFinishPreviewStyle(category, item.id)}"` : '';
-        const previewIcon = isFinishCategory ? '' : `<span class="cosmetic-preview-icon">${item.icon}</span>`;
-        const nameIcon = isFinishCategory ? '' : `<span class="icon-badge">${item.icon}</span> `;
+        const modelPreview = placeable && item.id !== 'floor-bot' && item.id !== 'default';
+        const previewIcon = modelPreview ? `<img class="shop-model-photo" src="assets/shop/${item.id}.webp" alt="" loading="lazy">` : isFinishCategory ? '' : `<span class="cosmetic-preview-icon">${item.icon}</span>`;
+        const nameIcon = '';
         let label = this.app.formatNumber(item.cost) + ' CC';
         let buttonLabel = 'Buy';
         if (isLighting) {

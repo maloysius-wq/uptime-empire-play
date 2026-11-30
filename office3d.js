@@ -30,6 +30,10 @@
     'ops-workbench': 'floor', 'sidecar-table': 'floor', 'display-shelf': 'floor', 'lab-shelving': 'floor'
   };
   const WORLD_OPERATION_DISPLAY_DEFS = {
+    loanAgreement: {
+      id: 'loanAgreement', type: 'debtKeepsake', title: 'ORIGINAL LOAN AGREEMENT', width: 0.82, height: 0.36,
+      interactive: false, label: 'Original Loan Agreement', defaultPlacement: { x: 0.28, y: 0.54, face: 'left' }
+    },
     missionBoard: {
       id: 'missionBoard', type: 'missionBoard', title: 'MISSION BOARD', width: 1.24, height: 0.82,
       interactive: true, label: 'Mission Board', defaultPlacement: { x: 0.305, y: 0.374, face: 'right' }
@@ -58,7 +62,7 @@
       const script = document.createElement('script');
       script.src = src;
       script.async = true;
-      script.crossOrigin = 'anonymous';
+      if (new URL(src, document.baseURI).protocol !== 'file:') script.crossOrigin = 'anonymous';
       script.addEventListener('load', () => {
         script.dataset.loaded = 'true';
         resolve();
@@ -119,12 +123,12 @@
       };
       this.room = { width: 7.4, depth: 9.2, height: 3.4 };
       this.player = {
-        x: 0,
+        x: 0.92,
         y: 1.62,
-        z: 3.0,
+        z: 1.85,
         // Open the office toward the desk and active hardware, not into the front door.
-        yaw: 0,
-        pitch: -0.05,
+        yaw: 0.14,
+        pitch: -0.09,
         bob: 0,
         walkPhase: 0
       };
@@ -736,6 +740,11 @@
         if (ambience?.sound?.isPlaying) ambience.sound.stop();
       } catch (error) {
         console.warn('Could not stop office audio cleanly.', error);
+      }
+      if (this.root) {
+        this.clearRoot();
+        this.retainedOfficeResources().forEach(resource => resource.dispose());
+        this.overheadLight?.shadow.dispose();
       }
       if (this.renderer) this.renderer.dispose();
     }
@@ -2077,10 +2086,7 @@
         deskFinish: this.state.deskFinish,
         chairFinish: this.state.chairFinish,
         deskFrame: this.state.deskFrame,
-        placements: this.state.placements,
-        officeLightSettings: this.state.officeLightSettings,
-        floorBotProfile: this.state.floorBotProfile,
-        soundEnabled: this.state.soundEnabled
+        placements: this.state.placements
       });
       if (this.loaded && sceneSignature !== this.lastSceneSignature) {
         this.lastSceneSignature = sceneSignature;
@@ -2197,11 +2203,11 @@
       this.scene.add(this.root);
       this.initServerAmbienceAudio();
 
-      const ambient = new THREE.HemisphereLight(0xbfd6ff, 0x16202a, 0.9);
+      const ambient = new THREE.HemisphereLight(0xe4efff, 0xb39b89, 0.98);
       ambient.position.set(0, 5, 0);
       this.scene.add(ambient);
 
-      const overhead = new THREE.DirectionalLight(0xffffff, 1.08);
+      const overhead = new THREE.DirectionalLight(0xffecd6, 1.38);
       overhead.position.set(0, 6.2, 0);
       overhead.target.position.set(0, 0, 0);
       overhead.castShadow = true;
@@ -3846,11 +3852,39 @@
       this.camera.updateProjectionMatrix();
     }
 
-    clearRoot() {
-      while (this.root.children.length) {
-        const child = this.root.children.pop();
-        this.root.remove(child);
+    retainedOfficeResources() {
+      const retained = new Set();
+      const visit = value => {
+        if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return;
+        if (value.isTexture || value.isBufferGeometry || value.isMaterial) retained.add(value);
+        else if (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) {
+          Object.values(value).forEach(visit);
+        }
+      };
+      for (const [key, value] of Object.entries(this)) {
+        if (key.endsWith('Model') || key === '_contactShadowTexture' || key === '_finishGrain') visit(value);
       }
+      return retained;
+    }
+
+    disposeOfficeObject(group) {
+      if (!group) return;
+      const keep = this.retainedOfficeResources();
+      const retired = new Set();
+      group.traverse(node => {
+        if (node.geometry) retired.add(node.geometry);
+        if (node.isInstancedMesh) node.dispose();
+        for (const material of [].concat(node.material || [])) {
+          retired.add(material);
+          for (const value of Object.values(material)) if (value?.isTexture) retired.add(value);
+        }
+      });
+      retired.forEach(resource => { if (!keep.has(resource)) resource.dispose(); });
+    }
+
+    clearRoot() {
+      this.disposeOfficeObject(this.root);
+      this.root.clear();
       this.obstacles = [];
       this.placementObstacles = [];
       this.topDownEditView = null;
@@ -3923,7 +3957,7 @@
       this.room = this.getRoomForTier();
       const room = this.room;
       if (this.overheadLight) {
-        this.overheadLight.position.set(0, room.height + 2.7, 0);
+        this.overheadLight.position.set(-room.width * 0.31, room.height + 2.7, room.depth * 0.20);
         this.overheadLight.target.position.set(0, 0, 0);
         this.overheadLight.shadow.camera.left = -room.width * 0.62;
         this.overheadLight.shadow.camera.right = room.width * 0.62;
@@ -3982,6 +4016,11 @@
       this.buildCoreFurniture();
       this.buildDecorations();
       this.buildWorldOperationsStations();
+      this.root.traverse(node => {
+        if (!node.isMesh || !node.material?.isMeshStandardMaterial || node.material.transparent) return;
+        node.receiveShadow = true;
+        if (!node.geometry.type.includes('Plane') && node !== ceiling) node.castShadow = true;
+      });
       this.autoPath = [];
       this.autoTarget = null;
       this.player.x = clamp(this.player.x, -room.width / 2 + 0.8, room.width / 2 - 0.8);
@@ -4007,10 +4046,10 @@
       frame.position.set(0, 1.11, z);
       group.add(frame);
       const inset = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.98, 0.05), new THREE.MeshStandardMaterial({ color: 0x55606d, roughness: 0.86 }));
-      inset.position.set(0, 1.03, z - 0.01);
+      inset.position.set(0, 1.03, z - 0.045);
       group.add(inset);
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.03), new THREE.MeshStandardMaterial({ color: 0xd8dee7, metalness: 0.7, roughness: 0.24 }));
-      handle.position.set(0.4, 1.02, z - 0.05);
+      handle.position.set(0.4, 1.02, z - 0.09);
       group.add(handle);
       this.root.add(group);
     }
@@ -4581,6 +4620,7 @@
         holder.add(cabinet);
       }
 
+      this.buildArchivePlate(holder, 'arcadeMarquee', 0.72, 0.20, 2.10, -0.42);
       const screenPose = this.buildArcadeScreenDisplay(holder, cabinet);
       this.visualQATargets.arcade = {
         x: centerX + screenPose.x,
@@ -4601,6 +4641,62 @@
       this.addContactShadow(centerX, centerZ + 0.02, 0.92, 0.70, 0.20);
     }
 
+    buildArchivePlate(parent, type, width, height, y, z) {
+      const T = this.THREE;
+      const trim = new T.Mesh(new T.BoxGeometry(width, height, 0.042),
+        new T.MeshStandardMaterial({ color: type === 'arcadeMarquee' ? 0x355863 : 0x937343, metalness: 0.48, roughness: 0.39 }));
+      trim.position.set(0, y, z);
+      parent.add(trim);
+      const canvas = makeCanvas(768, type === 'arcadeMarquee' ? 208 : 312);
+      const texture = new T.CanvasTexture(canvas);
+      texture.colorSpace = T.SRGBColorSpace;
+      const face = new T.Mesh(new T.PlaneGeometry(width - 0.014, height - 0.014), new T.MeshBasicMaterial({ map: texture }));
+      face.rotation.y = Math.PI;
+      face.position.z = -0.022;
+      trim.add(face);
+      const display = { type, canvas, texture, ctx: canvas.getContext('2d'), interval: 0.8 };
+      this.dynamicDisplays.push(display);
+      this.drawArchivePlate(display);
+    }
+
+    drawArchivePlate(display) {
+      const app = window.UptimeEmpire;
+      const records = app?.state?.arcadeRecords || {};
+      const debt = app?.getDebtStatus?.() || this.operationsData?.debt || {};
+      const arcade = display.type === 'arcadeMarquee';
+      const key = JSON.stringify(arcade ? records : [debt.paid, debt.total, debt.complete]);
+      if (display.drawnKey === key) return;
+      display.drawnKey = key;
+      const { ctx, canvas, texture } = display;
+      const w = canvas.width, h = canvas.height;
+      ctx.fillStyle = arcade ? '#10262f' : '#f0e6c9'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = arcade ? '#86c8c0' : '#79593a'; ctx.lineWidth = 3;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+      ctx.fillStyle = arcade ? '#fce5a7' : '#382e25';
+      ctx.font = 'bold 40px Georgia'; ctx.fillText(arcade ? 'UPTIME  /  ARCADE' : 'Launch Promissory Note', 30, 59);
+      if (arcade) {
+        const games = [['bombmopper','BM'],['stackOverflow','SO'],['circuitBreaker','CB'],['ctrlAltDefeat','CAD'],['mortalKonfig','MK']];
+        games.forEach(([id, badge], i) => {
+          const x = 30 + i * 145, clear = !!records.clears?.[id];
+          ctx.fillStyle = clear ? '#efbf63' : '#37515b'; ctx.fillRect(x, 83, 128, 54);
+          ctx.fillStyle = clear ? '#1b2022' : '#c5d3d4'; ctx.font = 'bold 32px monospace';
+          ctx.fillText(clear ? badge + ' *' : badge, x + 10, 121);
+          ctx.fillStyle = '#e2f3eb'; ctx.font = 'bold 22px monospace';
+          ctx.fillText('HI ' + (records.scores?.[id] || 0), x, 175, 134);
+        });
+      } else {
+        const pct = clamp((debt.paid || 0) / (debt.total || 1), 0, 1);
+        ctx.font = '24px monospace'; ctx.fillText('OFFICE ARCHIVE  /  ORIGINAL ISSUE 001', 32, 110);
+        ctx.fillStyle = '#b4a887'; ctx.fillRect(32, 148, w - 64, 16);
+        ctx.fillStyle = '#49775d'; ctx.fillRect(32, 148, (w - 64) * pct, 16);
+        ctx.font = 'bold 38px Georgia'; ctx.fillText(debt.complete || pct === 1 ? 'PAID IN FULL' : Math.floor(pct * 100) + '% repaid', 32, 224);
+        const stamp = app?.state?.campaignGoals?.['debt-free'];
+        const date = typeof stamp === 'number' && stamp > 1 ? new Date(stamp).toLocaleDateString() : '';
+        ctx.font = '22px monospace'; ctx.fillText((debt.paid || 0).toLocaleString() + ' CC received' + (date ? '  /  ' + date : ''), 32, 270);
+      }
+      texture.needsUpdate = true;
+    }
+
     buildArcadeScreenDisplay(holder, cabinet) {
       const THREE = this.THREE;
       const usingUploadedCabinet = !!cabinet;
@@ -4619,12 +4715,9 @@
       const ctx = canvas.getContext('2d');
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace || texture.colorSpace;
-      const screenMat = new THREE.MeshStandardMaterial({
+      const screenMat = new THREE.MeshBasicMaterial({
         map: texture,
-        emissive: 0x0a2030,
-        emissiveIntensity: 0.62,
-        roughness: 0.36,
-        metalness: 0.1,
+        toneMapped: false,
         side: THREE.FrontSide
       });
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(pose.width, pose.height), screenMat);
@@ -4795,6 +4888,35 @@
       group.userData.wallDecorId = id;
       group.userData.wallFace = pos.face || 'back';
       const makeMat = settings => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide }, settings));
+      const wallArtwork = kind => {
+        const canvas = makeCanvas(768, 512);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = spec.bg; ctx.fillRect(0, 0, 768, 512);
+        ctx.strokeStyle = spec.border; ctx.lineWidth = 8; ctx.strokeRect(16, 16, 736, 480);
+        ctx.textAlign = 'left'; ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = spec.colors[0];
+        if (kind === 'uplink-map') {
+          ctx.fillText('UPLINK / NETWORK MAP', 42, 65);
+          ctx.strokeStyle = '#203c47'; ctx.lineWidth = 2;
+          for (let x = 48; x < 740; x += 48) { ctx.beginPath(); ctx.moveTo(x, 90); ctx.lineTo(x, 466); ctx.stroke(); }
+          for (let y = 100; y < 470; y += 48) { ctx.beginPath(); ctx.moveTo(38, y); ctx.lineTo(730, y); ctx.stroke(); }
+          const nodes = [[95, 330, 'WEST'], [245, 195, 'CORE'], [385, 305, 'METRO'], [545, 170, 'NORTH'], [663, 340, 'EAST']];
+          ctx.strokeStyle = '#67d9ce'; ctx.lineWidth = 7; ctx.beginPath();
+          nodes.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+          nodes.forEach(([x, y, label]) => { ctx.fillStyle = '#07191e'; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#9bffe0'; ctx.lineWidth = 5; ctx.stroke(); ctx.fillStyle = '#c4f8ed'; ctx.font = 'bold 18px sans-serif'; ctx.fillText(label, x - 24, y + 43); });
+        } else if (kind === 'incident-board') {
+          ctx.fillText('INCIDENT / RESPONSE', 42, 62);
+          ctx.font = 'bold 20px sans-serif';
+          ['TRIAGE', 'INVESTIGATING', 'RESOLVED'].forEach((label, i) => { const x = 38 + i * 235; ctx.fillStyle = '#622c32'; ctx.fillRect(x, 86, 220, 35); ctx.fillStyle = '#ffe0cf'; ctx.fillText(label, x + 12, 110); });
+          [[52, 145, '#ffcf83', 'ALERT 042'], [52, 260, '#ffa4a3', 'LATENCY'], [287, 145, '#9bddec', 'CHECK LOGS'], [522, 145, '#b8e5a8', 'RESTORED']].forEach(([x, y, color, title]) => { ctx.fillStyle = color; ctx.fillRect(x, y, 185, 90); ctx.fillStyle = '#29333b'; ctx.font = 'bold 17px sans-serif'; ctx.fillText(title, x + 12, y + 27); ctx.fillRect(x + 12, y + 42, 135, 4); ctx.fillRect(x + 12, y + 57, 105, 4); });
+        } else {
+          ctx.fillText('FIBER / SIGNAL STUDY', 42, 62);
+          for (let i = 0; i < 14; i += 1) { ctx.strokeStyle = ['#ff89df', '#7ceaff', '#f3c76d'][i % 3]; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(45, 110 + i * 20); ctx.bezierCurveTo(230, 50 + i * 17, 470, 480 - i * 17, 720, 130 + i * 20); ctx.stroke(); }
+          ctx.fillStyle = '#d6e9eb'; ctx.font = '18px sans-serif'; ctx.fillText('OPTICAL PATHS   /   01 - 14', 42, 475);
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace || texture.colorSpace;
+        return texture;
+      };
       const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.w + 0.08, spec.h + 0.08, 0.035), makeMat({ color: 0x17202a, emissive: 0x071018, emissiveIntensity: 0.08 }));
       frame.position.z = -0.012;
       group.add(frame);
@@ -4962,10 +5084,22 @@
         moon.position.set(spec.w * 0.07, spec.h * 0.02, 0.055);
         group.add(moon);
       } else if (spec.clock) {
+        const canvas = makeCanvas(512, 512);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#f7f7f1'; ctx.fillRect(0, 0, 512, 512);
+        ctx.translate(256, 256); ctx.strokeStyle = '#26313a'; ctx.fillStyle = '#26313a';
+        for (let i = 0; i < 12; i += 1) { const a = i * Math.PI / 6; ctx.lineWidth = i % 3 ? 5 : 12; ctx.beginPath(); ctx.moveTo(Math.sin(a) * 190, -Math.cos(a) * 190); ctx.lineTo(Math.sin(a) * 215, -Math.cos(a) * 215); ctx.stroke(); }
+        ctx.font = 'bold 25px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('MAINTENANCE', 0, -85);
+        ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(-65, 55); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.fillStyle = '#d56c52'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+        const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
         const clock = new THREE.Mesh(new THREE.CylinderGeometry(spec.w * 0.32, spec.w * 0.32, 0.045, 32), makeMat({ color: 0xf7f7f1 }));
         clock.rotation.x = Math.PI / 2;
         clock.position.z = 0.04;
         group.add(clock);
+        const face = new THREE.Mesh(new THREE.CircleGeometry(spec.w * 0.31, 32), makeMat({ map: tex }));
+        face.position.z = 0.063;
+        group.add(face);
         const hand = new THREE.Mesh(new THREE.BoxGeometry(0.025, spec.h * 0.22, 0.012), makeMat({ color: 0x26313a }));
         hand.position.set(0, spec.h * 0.06, 0.082);
         group.add(hand);
@@ -4986,39 +5120,11 @@
         });
       } else {
         const lines = spec.lines || [opts.label || id];
-        const tex = this.makeLabelTexture(lines, { width: 768, height: 512, background: spec.bg, border: spec.border, colors: spec.colors, size: lines.length > 1 ? 64 : 72, glow: spec.glow || '' });
+        const illustrated = ['uplink-map', 'incident-board', 'fiber-art'].includes(id);
+        const tex = illustrated ? wallArtwork(id) : this.makeLabelTexture(lines, { width: 768, height: 512, background: spec.bg, border: spec.border, colors: spec.colors, size: lines.length > 1 ? 64 : 72, glow: spec.glow || '' });
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), makeMat({ map: tex, emissive: spec.emissive || 0x000000, emissiveIntensity: spec.emissive ? 0.25 : 0.02 }));
         panel.position.z = 0.035;
         group.add(panel);
-        if (id === 'server-poster') {
-          for (let row = 0; row < 4; row += 1) {
-            const bay = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.54, 0.075, 0.016), makeMat({ color: 0x1b2b37, emissive: row % 2 ? 0x0a2b3c : 0x210d2a, emissiveIntensity: 0.20 }));
-            bay.position.set(0, -0.21 + row * 0.12, 0.050);
-            group.add(bay);
-          }
-        }
-        if (id === 'uplink-map') {
-          [[-0.34, 0.12], [-0.10, -0.10], [0.18, 0.10], [0.37, -0.15]].forEach(([x, y], index) => {
-            const node = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), makeMat({ color: index % 2 ? 0x7bfbd1 : 0x77e7ff, emissive: index % 2 ? 0x7bfbd1 : 0x77e7ff, emissiveIntensity: 0.48 }));
-            node.position.set(x, y, 0.052);
-            group.add(node);
-          });
-        }
-        if (id === 'incident-board') {
-          [[-0.26, 0.17, 0xffce79], [0.10, 0.18, 0xff8b9a], [-0.12, -0.18, 0x8ce7ff], [0.28, -0.13, 0xb4ed8a]].forEach(([x, y, color]) => {
-            const note = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.010), makeMat({ color }));
-            note.position.set(x, y, 0.052);
-            group.add(note);
-          });
-        }
-        if (id === 'fiber-art') {
-          [-0.30, -0.15, 0, 0.15, 0.30].forEach((x, index) => {
-            const fiber = new THREE.Mesh(new THREE.TorusGeometry(0.15 + (index % 2) * 0.035, 0.012, 8, 22, Math.PI * 1.32), makeMat({ color: index % 2 ? 0xff8bdb : 0x78e9ff, emissive: index % 2 ? 0xff8bdb : 0x78e9ff, emissiveIntensity: 0.44 }));
-            fiber.position.set(x, 0, 0.055);
-            fiber.rotation.z = index * 0.6;
-            group.add(fiber);
-          });
-        }
       }
       if (opts.ghost) {
         this.applyDecorGhost(group);
@@ -5301,6 +5407,7 @@
         } : null
       };
       this.propModelBoundsCache.set(baseId, result);
+      this.disposeOfficeObject(group);
       return result;
     }
 
@@ -5444,6 +5551,14 @@
       id = getDecorBaseId(id);
       const THREE = this.THREE;
       const makeMat = settings => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.76, metalness: 0.04 }, settings));
+      const surfaceTexture = (width, height, draw) => {
+        if (opts.boundsOnly) return null;
+        const canvas = makeCanvas(width, height);
+        draw(canvas.getContext('2d'), width, height);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace || texture.colorSpace;
+        return texture;
+      };
       const addBox = (w, h, d, color, x = 0, y = h / 2, z = 0, material = {}) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMat(Object.assign({ color }, material)));
         mesh.position.set(x, y, z); group.add(mesh); return mesh;
@@ -5590,14 +5705,27 @@
         [-0.22, 0.22].forEach(x => addGlow(0.12, 0.026, 0.05, x, 0.05, 0, 0x68dfff));
       } else if (id === 'keyboard-glow') {
         addBox(spec.w, 0.026, spec.d, spec.color, 0, 0.013);
-        for (let row = 0; row < 3; row += 1) for (let col = 0; col < 11; col += 1) {
-          const hue = [0xff73d2, 0x70eaff, 0x90f06d][(col + row) % 3];
-          addBox(0.048, 0.017, 0.045, hue, -0.29 + col * 0.058, 0.033, -0.065 + row * 0.062, { emissive: hue, emissiveIntensity: 0.34, roughness: 0.42 });
-        }
+        const keys = surfaceTexture(704, 192, ctx => {
+          ctx.fillStyle = '#17212b'; ctx.fillRect(0, 0, 704, 192);
+          for (let row = 0; row < 3; row += 1) for (let col = 0; col < 11; col += 1) {
+            const x = 5 + col * 63; const y = 5 + row * 62;
+            ctx.fillStyle = ['#f07ac9', '#75dce8', '#a4dd82'][(col + row) % 3]; ctx.fillRect(x, y, 54, 50);
+            ctx.fillStyle = '#27343c'; ctx.fillRect(x + 3, y + 3, 48, 42);
+            ctx.fillStyle = '#d8e9e8'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'][row][col] || (row === 2 && col === 10 ? 'ENT' : '.'), x + 7, y + 20);
+          }
+        });
+        addBox(0.628, 0.017, 0.169, 0xffffff, 0, 0.033, -0.003, { map: keys, roughness: 0.42 });
       } else if (id === 'mini-rack') {
         [-1, 1].forEach(side => [-1, 1].forEach(depth => addBox(0.025, spec.h, 0.025, 0x263545, side * 0.17, spec.h / 2, depth * 0.13)));
+        const rackFace = surfaceTexture(512, 128, ctx => {
+          ctx.fillStyle = '#101c26'; ctx.fillRect(0, 0, 512, 128);
+          ctx.fillStyle = '#334b58'; for (let x = 22; x < 280; x += 16) ctx.fillRect(x, 24, 8, 40);
+          ctx.fillStyle = '#a6c5c7'; ctx.font = 'bold 18px sans-serif'; ctx.fillText('UPTIME  /  NODE', 22, 103);
+          ctx.fillStyle = '#7896a1'; ctx.fillRect(345, 27, 112, 42); ctx.fillStyle = '#13232b'; ctx.fillRect(350, 32, 102, 32);
+          ctx.fillStyle = '#6ae8b9'; for (let x = 360; x < 448; x += 20) ctx.fillRect(x, 42, 10, 10);
+        });
         [0.10, 0.27, 0.44].forEach((y, row) => {
-          addBox(0.32, 0.105, 0.025, 0x0e1720, 0, y, -0.15);
+          addBox(0.32, 0.105, 0.025, 0xffffff, 0, y, -0.15, { map: rackFace });
           const activity = addGlow(0.22, 0.018, 0.008, -0.035, y, -0.164, row === 1 ? 0xff71d2 : 0x69dcff);
           if (!opts.ghost) activity.userData.blink = 1.2 + row * 0.45;
         });
@@ -5668,13 +5796,29 @@
         [-0.27, 0.27].forEach(x => addGlow(0.06, 0.024, 0.06, x, 0.055, -0.12, 0x7bffc6));
       } else if (id === 'parts-bins') {
         [-0.24, 0.24].forEach(x => addBox(0.025, spec.h, 0.025, 0x263442, x, spec.h / 2));
+        const binLabel = surfaceTexture(256, 128, ctx => {
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 256, 128);
+          ctx.fillStyle = '#e3e7e3'; ctx.fillRect(38, 28, 180, 70);
+          ctx.fillStyle = '#273943'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('PARTS', 52, 54);
+          for (let x = 52; x < 185; x += 7) ctx.fillRect(x, 64, x % 3 ? 3 : 5, 20);
+        });
         [0.08, 0.22, 0.36].forEach((y, row) => {
           addBox(spec.w, 0.020, spec.d, 0x324452, 0, y - 0.065);
-          [-0.12, 0.12].forEach((x, col) => addBox(0.19, 0.10, 0.18, [0xffc66f, 0x64dfff, 0x83dc90][(row + col) % 3], x, y, -0.035, { roughness: 0.58 }));
+          [-0.12, 0.12].forEach((x, col) => addBox(0.19, 0.10, 0.18, [0xffc66f, 0x64dfff, 0x83dc90][(row + col) % 3], x, y, -0.035, { map: binLabel, roughness: 0.58 }));
         });
       } else if (id === 'retro-console') {
-        addBox(spec.w, 0.52, spec.d, 0x252c40, 0, 0.26);
+        addBox(spec.w, 0.32, spec.d, 0x292633, 0, 0.16);
+        addBox(spec.w * 0.91, 0.22, spec.d * 0.66, 0x333347, 0, 0.44, spec.d * 0.12);
+        const tube = surfaceTexture(160,100,(ctx,w,h) => {
+          ctx.fillStyle='#10182c';ctx.fillRect(0,0,w,h);
+          ctx.fillStyle='#f0a76d';ctx.fillRect(62,24,36,18);
+          for(let i=0;i<12;i++){const x=i*15,height=9+(i*17)%27;
+            ctx.fillStyle='#374663';ctx.fillRect(x,65-height,13,height);
+            ctx.fillStyle='#89c4c7';ctx.fillRect(x+3,65-height+3,3,3);}
+          ctx.fillStyle='#d4729a';for(let y=66;y<100;y+=7)ctx.fillRect(0,y,w,1);
+        });
         const screen = addBox(0.34, 0.24, 0.028, 0x08111a, 0, 0.53, -spec.d / 2 - 0.012, { emissive: 0x17445a, emissiveIntensity: 0.36 }); screen.rotation.x = -0.18;
+        if(tube){screen.material.color.setHex(0xffffff);screen.material.map=tube;screen.material.emissiveMap=tube;}
         addBox(0.42, 0.10, 0.24, 0x36425d, 0, 0.43, -0.02); group.children[group.children.length - 1].rotation.x = -0.20;
         addCylinder(0.030, 0.030, 0.045, 0xff6acb, -0.11, 0.50, -0.09).rotation.x = Math.PI / 2;
         [0xffd76e, 0x6de7ff, 0x80ef87].forEach((color, index) => addCylinder(0.025, 0.025, 0.018, color, 0.08 + index * 0.06, 0.49, -0.09, { emissive: color, emissiveIntensity: 0.38 }).rotation.x = Math.PI / 2);
@@ -5710,7 +5854,15 @@
         addGlow(spec.w * 0.52, 0.014, 0.028, 0, spec.h - 0.015, -spec.d * 0.24, 0x6ae7ff);
       } else if (id === 'uplink-radio') {
         addBox(spec.w, 0.12, spec.d, 0x1e2b37, 0, 0.06);
-        addBox(spec.w * 0.72, 0.20, 0.040, 0x101a23, -0.04, 0.20, -spec.d / 2 - 0.022);
+        const radioFace = surfaceTexture(512, 256, ctx => {
+          ctx.fillStyle = '#111c25'; ctx.fillRect(0, 0, 512, 256);
+          ctx.fillStyle = '#a9c7c9'; ctx.font = 'bold 23px sans-serif'; ctx.fillText('UPLINK  /  TRANSCEIVER', 25, 42);
+          ctx.fillStyle = '#41616a'; for (let y = 75; y < 205; y += 14) for (let x = 26; x < 180; x += 14) ctx.fillRect(x, y, 7, 7);
+          ctx.strokeStyle = '#79dcca'; ctx.lineWidth = 3; ctx.strokeRect(225, 80, 250, 94);
+          ctx.fillStyle = '#8fe9d7'; ctx.font = 'bold 25px monospace'; ctx.fillText('145.800', 246, 121);
+          ctx.font = '16px sans-serif'; ctx.fillText('MHz  /  SIGNAL', 246, 151);
+        });
+        addBox(spec.w * 0.72, 0.20, 0.040, 0xffffff, -0.04, 0.20, -spec.d / 2 - 0.022, { map: radioFace });
         addGlow(spec.w * 0.38, 0.026, 0.012, -0.08, 0.20, -spec.d / 2 - 0.046, 0x65e6ff);
         [-0.11, 0.03, 0.15].forEach((x, index) => {
           const knob = addCylinder(0.030, 0.030, 0.022, index === 1 ? 0xffc76a : 0x718e9f, x, 0.12, -spec.d * 0.23);
@@ -6029,7 +6181,7 @@
       const bevel = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.030), new THREE.MeshStandardMaterial({ color: 0x274354, metalness: 0.48, roughness: 0.30, emissive: 0x14384b, emissiveIntensity: 0.22 }));
       bevel.position.z = 0.037;
       group.add(bevel);
-      const canvas = makeCanvas(1024, 512);
+      const canvas = type === 'debtKeepsake' ? makeCanvas(768, 312) : makeCanvas(1024, 512);
       const ctx = canvas.getContext('2d');
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace || texture.colorSpace;
@@ -7421,7 +7573,9 @@
           ? (display.interval || 0.066)
           : Math.max(display.interval || 0.12, minimumInterval);
         display.nextFrameAt = t + displayInterval;
-        if (display.type === 'monitor') {
+        if (display.type === 'arcadeMarquee' || display.type === 'debtKeepsake') {
+          this.drawArchivePlate(display);
+        } else if (display.type === 'monitor') {
           const { ctx, canvas, texture, color, seed, mode, screen, index } = display;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.fillStyle = '#081118';
@@ -7679,8 +7833,10 @@
       ctx.fillStyle = '#dceffc'; ctx.font = '800 17px "Courier New", monospace'; ctx.fillText(debt?.complete ? 'LAUNCH DEBT: CLEARED' : 'LAUNCH DEBT PAYOFF', 38, 124);
       ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(38, 142, canvas.width - 76, 18);
       ctx.fillStyle = debt?.complete ? '#83f1be' : '#76d8ff'; ctx.fillRect(38, 142, (canvas.width - 76) * pct, 18);
-      const logs = (data.logs || []).slice(-3);
-      ctx.fillStyle = '#e0f3ff'; ctx.font = '700 16px "Courier New", monospace'; ctx.fillText('RECENT ACTIVITY', 38, 208);
+      const archive = window.UptimeEmpire?.state?.founderMemories || [];
+      const memories = Object.values(archive).map(item => typeof item === 'string' ? item : item?.message || item?.text || item?.title).filter(Boolean);
+      const logs = memories.length ? memories.slice(-3).map(message => ({ message })) : (data.logs || []).slice(-3);
+      ctx.fillStyle = '#e0f3ff'; ctx.font = '700 16px "Courier New", monospace'; ctx.fillText(memories.length ? 'FOUNDER MEMORIES' : 'RECENT ACTIVITY', 38, 208);
       logs.forEach((entry, index) => {
         const y = 248 + index * 64;
         const tone = entry.level === 'danger' ? '#ffc0c6' : entry.level === 'success' ? '#c3ffe0' : '#def1fb';

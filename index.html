@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=d9950d08a12a" />
+  <link rel="stylesheet" href="style.css?v=1a95ea41a6d5" />
 </head>
 <body class="office-world-mode">
   <div class="world-hud" id="worldHud" aria-live="polite">
@@ -582,25 +582,82 @@
   <div class="fx-layer" id="fxLayer"></div>
 
   <script src="data.js?v=bda44933c26b"></script>
-  <script src="save.js?v=8e3f10153639"></script>
-  <script src="game.js?v=4e51147c8889"></script>
+  <script src="save.js?v=dd1418f3a0bd"></script>
+  <script src="game.js?v=3d002994a058"></script>
   <script src="assets/arcade_model_data.js?v=668dab13ec6d"></script>
-  <script src="assets/server_ambience_audio_data.js?v=c193b8f881c5"></script>
-  <script src="assets/background_music_data.js?v=c90e9561501f"></script>
-  <script src="assets/footstep_audio_data.js?v=17d48c5fc405"></script>
+  <template id="officeDeferredScripts">
+    <script src="assets/server_ambience_audio_data.js?v=c193b8f881c5"></script>
+    <script src="assets/background_music_data.js?v=c90e9561501f"></script>
+    <script src="assets/footstep_audio_data.js?v=17d48c5fc405"></script>
+    <script src="assets/chair_model_data.js?v=aba9b970f621"></script>
+    <script src="assets/keyboard_model_data.js?v=240a19fa491b"></script>
+    <script src="assets/mouse_model_data.js?v=6dc5e617cbbe"></script>
+    <script src="assets/server_rack_model_data.js?v=cb0147809c2a"></script>
+    <script src="assets/lava_lamp_model_data.js?v=f55da434d2a4"></script>
+  </template>
   <script src="assets/desk_monitor_model_data.js?v=9fddf57e5b4a"></script>
   <script src="assets/raising_desk_model_data.js?v=284e09906d90"></script>
-  <script src="assets/chair_model_data.js?v=aba9b970f621"></script>
-  <script src="assets/keyboard_model_data.js?v=240a19fa491b"></script>
-  <script src="assets/mouse_model_data.js?v=6dc5e617cbbe"></script>
-  <script src="assets/lava_lamp_model_data.js?v=f55da434d2a4"></script>
   <script src="assets/pendant_light_model_data.js?v=1de6668e8929"></script>
-  <script src="assets/server_rack_model_data.js?v=cb0147809c2a"></script>
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=268062ecd665"></script>
-  <script src="ui.js?v=47b508b8881f"></script>
+  <script src="office3d.js?v=2b4177d2ee90"></script>
+  <script>
+    (() => {
+      // Save migration and the radio menu need station metadata before audio is requested.
+      window.UPTIME_BACKGROUND_MUSIC_TRACKS = [
+        { id: 'and-so-it-begins', title: 'Artificial.Music - And So It Begins' },
+        { id: 'bedtime-after-a-coffee', title: 'Barradeen - Bedtime After A Coffee' }
+      ];
+      const sources = new Map();
+      for (const tag of document.querySelector('#officeDeferredScripts').content.querySelectorAll('script')) {
+        const src = tag.getAttribute('src');
+        sources.set(src.split('/').pop().split('_data.js')[0], src);
+      }
+      const requests = new Map();
+      function requestAsset(name) {
+        if (!requests.has(name)) {
+          requests.set(name, new Promise(resolve => {
+            const tag = document.createElement('script');
+            tag.onload = () => resolve(true);
+            tag.onerror = () => {
+              console.warn('Office asset unavailable:', name);
+              resolve(false);
+            };
+            tag.src = sources.get(name);
+            document.head.appendChild(tag);
+          }));
+        }
+        return requests.get(name);
+      }
+
+      // Keep transport outside the scene. Its existing preload awaits each model
+      // and rebuilds once; its audio sync may request the same sound every tick.
+      const proto = window.UptimeOffice3D.prototype;
+      function defer(method, asset, enabled = () => true) {
+        const original = proto[method];
+        const pending = new WeakMap();
+        proto[method] = function (...args) {
+          if (!enabled(this)) return;
+          if (!pending.has(this)) {
+            pending.set(this, requestAsset(asset).then(ok => {
+              if (ok && !this.destroyed) return original.apply(this, args);
+            }));
+          }
+          return pending.get(this);
+        };
+      }
+      defer('loadChairModel', 'chair_model');
+      defer('loadKeyboardModel', 'keyboard_model');
+      defer('loadMouseModel', 'mouse_model');
+      defer('loadServerRackModel', 'server_rack_model');
+      defer('loadUploadedLavaLampModel', 'lava_lamp_model');
+      defer('loadServerAmbienceAudio', 'server_ambience_audio');
+      defer('loadFootstepAudio', 'footstep_audio');
+      defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
+    })();
+  </script>
+  <script src="ui.js?v=daf1aefca07b"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">
