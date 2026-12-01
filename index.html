@@ -4,22 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=570170a31b9b" />
+  <link rel="stylesheet" href="style.css?v=7312b3aac710" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
   <div class="world-hud" id="worldHud" role="region" aria-label="Office status">
-    <div class="world-hud-brand"><span class="world-hud-mark" aria-hidden="true"></span><span><b>UPTIME EMPIRE</b><small>FOUNDER OPS</small></span></div>
-    <div class="world-hud-chip"><span>Credits</span><strong id="worldCreditsValue">0 CC</strong></div>
-    <div class="world-hud-chip"><span>Auto income</span><strong id="worldRateValue">0 CC/s</strong></div>
+    <div class="world-hud-brand"><span class="world-hud-mark" aria-hidden="true"></span>Office telemetry</div>
+    <div class="visor-balance" aria-label="Credits"><strong id="worldCreditsValue">0</strong> <small>CC</small></div>
+    <div class="visor-income"><span id="worldRateValue">+0 CC/s</span> auto</div>
     <div class="world-hud-chip"><span>Free capacity</span><strong id="worldCapacityValue">0</strong></div>
     <div class="world-hud-chip world-hud-ops"><span>Teams available</span><strong id="worldOpsValue">0</strong></div>
     <div class="world-hud-context" id="worldHudContext" role="status"></div>
   </div>
   <button class="desk-computer-close hidden" id="deskComputerCloseBtn" type="button">Esc / Close Computer</button>
   <div class="world-quick-actions" id="worldQuickActions" aria-label="World quick actions">
-    <button class="world-action-btn" id="worldShopBtn" type="button">Shop</button>
-    <button class="world-action-btn" id="worldSettingsBtn" type="button">Settings</button>
+    <button class="world-action-btn" id="worldShopBtn" type="button" aria-label="Shop" title="Shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6m-18 0q2 4 5 0 2 4 5 0 2 4 5 0 2 3 3 0M5 12v8h14v-8M9 20v-6h5v6"/></svg></button>
+    <button class="world-action-btn" id="worldSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button>
   </div>
   <div class="mobile-office-controls" id="mobileOfficeControls" aria-label="Mobile office controls">
     <div class="mobile-move-control" id="mobileMoveControl" aria-label="Move">
@@ -604,7 +604,7 @@
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=0d9c20dc5a9c"></script>
+  <script src="office3d.js?v=bd663312394a"></script>
   <script>
     (() => {
       // Save migration and the radio menu need station metadata before audio is requested.
@@ -660,7 +660,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=4f1f3ea5f8f3"></script>
+  <script src="ui.js?v=23f5d8d8254e"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

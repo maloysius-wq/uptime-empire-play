@@ -2175,13 +2175,13 @@
               : 'office';
         this.setHint(`MOVE to walk, LOOK to aim, and USE near the ${target}${botSpeechSuffix}`);
       } else if (this.pointerLocked && nearRobot && (!nearArcade || this.getRobotDistance() <= this.getArcadeDistance() + 0.15)) {
-        this.setHint(`WASD to move • mouse to look • Press <strong>E</strong> to configure your floor bot${botSpeechSuffix}`);
+        this.setHint(`<kbd>E</kbd> Configure floor bot${botSpeechSuffix}`);
       } else if (this.pointerLocked && nearArcade) {
-        this.setHint(`WASD to move • mouse to look • Press <strong>E</strong> to use Uptime Arcade${botSpeechSuffix}`);
+        this.setHint(`<kbd>E</kbd> Play Uptime Arcade${botSpeechSuffix}`);
       } else if (this.pointerLocked && nearbyStation) {
-        this.setHint(`WASD to move • mouse to look • Press <strong>E</strong> to open ${nearbyStation.label}${botSpeechSuffix}`);
+        this.setHint(`<kbd>E</kbd> Open ${nearbyStation.label}${botSpeechSuffix}`);
       } else if (this.pointerLocked && nearDesk) {
-        this.setHint(`WASD to move • mouse to look • Press <strong>E</strong> to open the desk computer${botSpeechSuffix}`);
+        this.setHint(`<kbd>E</kbd> Use desk${botSpeechSuffix}`);
       } else {
         this.setHint(`${this.pointerLocked ? 'WASD to move • mouse to look • Esc to release cursor • Desk opens the computer' : 'Click to enter the room • walk to the desk and press E for the computer'}${extra ? ` • ${extra}` : ''}${botSpeechSuffix}`);
       }

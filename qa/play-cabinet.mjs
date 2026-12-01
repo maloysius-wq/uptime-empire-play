@@ -29,6 +29,16 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port + '/');
   await page.waitForFunction(() => window.UptimeEmpireUI?.office3D?.deskMonitorModel?.loaded);
   assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
+  await page.evaluate(() => document.fonts.ready);
+  assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
+  for (const name of ['Shop','Settings']) {
+    await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
+    assert(await page.locator('#world-utility-'+name.toLowerCase()).isVisible());
+    await page.locator('#worldUtilityCloseBtn').click();
+    // Closing a utility resumes mouse-look; release the cursor before using another HUD button.
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => !document.pointerLockElement);
+  }
   assert.equal(await page.locator('#worldCapacityValue').innerText(), await page.evaluate(() => UptimeEmpire.formatNumber(UptimeEmpire.getRemainingCapacity())));
   assert.equal(await page.locator('#worldOpsValue').innerText(), await page.evaluate(() => String(UptimeEmpire.getAvailableMissionTeams())));
   await page.screenshot({path:resolve(output,'walking-hud.png')});

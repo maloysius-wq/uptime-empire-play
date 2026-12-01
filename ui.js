@@ -1393,6 +1393,7 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     openWorldUtility(utility = 'shop') {
+      if (!this.worldUtilityOpen) this.resumeAfterUtility = !!this.office3D?.isManualControlActive?.();
       if (this.computerOpen) this.closeDeskComputer(false);
       this.currentWorldUtility = utility === 'settings' ? 'settings' : 'shop';
       this.worldUtilityOpen = true;
@@ -1407,7 +1408,7 @@ const WORKSPACE_SECTION_DEFS = {
       if (!this.worldUtilityOpen) return;
       this.worldUtilityOpen = false;
       this.syncWorldUtility();
-      if (resumeControl) {
+      if (resumeControl && this.resumeAfterUtility) {
         requestAnimationFrame(() => {
           if (!this.computerOpen && !this.worldUtilityOpen && this.office3D && this.office3D.resumeManualControl) {
             this.office3D.resumeManualControl();
@@ -1745,8 +1746,8 @@ const WORKSPACE_SECTION_DEFS = {
         this.els.toggleSoundBtn.classList.toggle('active', state.soundEnabled);
       }
       const activeIncidentCount = state.activeIncidents.length;
-      if (this.els.worldCreditsValue) this.els.worldCreditsValue.textContent = `${this.app.formatNumber(state.credits)} CC`;
-      if (this.els.worldRateValue) this.els.worldRateValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC/s`;
+      if (this.els.worldCreditsValue) this.els.worldCreditsValue.textContent = this.app.formatNumber(state.credits);
+      if (this.els.worldRateValue) this.els.worldRateValue.textContent = `+${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC/s`;
       if (this.els.worldCapacityValue) this.els.worldCapacityValue.textContent = this.app.formatNumber(this.app.getRemainingCapacity());
       if (this.els.worldOpsValue) this.els.worldOpsValue.textContent = this.app.getAvailableMissionTeams();
       if (this.els.worldHudContext) {
