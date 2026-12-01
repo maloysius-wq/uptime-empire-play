@@ -9679,3 +9679,20 @@ body.office-world-mode:not(.arcade-active,.wall-placement-mode,.visual-qa-mode,.
 body.office-world-mode .office-3d-hint:has(kbd) { display:block!important;background:#102830ed;color:#e0ffff;border:0;border-bottom:1px solid #a8dbd8;border-radius:0;padding:7px 15px;font:14px/1.4 system-ui,sans-serif }
 .office-3d-hint kbd { font:400 14px "Visor Pixel",monospace;color:#86f9ed;margin-right:5px;border-bottom:2px solid }
 @media(max-width:620px){.world-hud{width:194px;padding:9px 10px 13px}.world-hud .world-hud-chip span{font-size:12px}}
+#phoneToggle{position:fixed;bottom:16px;right:16px;z-index:125;background:#102830;color:#cffff8;border:1px solid #82bab9;border-radius:5px;padding:7px 11px}
+body:is(.office-computer-mode,.arcade-active,.wall-placement-mode,.world-utility-open,.visual-qa-mode) #phoneToggle{display:none}
+body.mobile-office-controls-visible #phoneToggle{bottom:165px}
+#officePhone{position:fixed;inset:0;margin:auto;width:min(292px,85vw);height:min(474px,80vh);background:linear-gradient(155deg,#254848,#101e29 66%);color:#ecfff8;border:6px solid #101818;border-radius:32px;padding:20px;box-shadow:0 15px 50px #0009}
+#officePhone[open]{animation:phone-in .17s ease-out}
+#officePhone.leaving{animation:phone-out .14s ease-in forwards}
+#officePhone::backdrop{background:#08121966}
+@keyframes phone-in{from{transform:translateY(70vh)}}
+@keyframes phone-out{to{transform:translateY(70vh)}}
+@media(prefers-reduced-motion:reduce){#officePhone[open]{animation:none}}
+.phone-speaker{width:52px;height:6px;border-radius:4px;background:#091214;margin:0 auto 22px}
+#officePhone header{display:flex;align-items:center;justify-content:space-between;font:12px "Visor Pixel",monospace;color:#a8ebdc}
+#phoneClose{color:inherit;background:none;border:0;font-size:24px}
+#officePhone h2{margin:20px 0 5px}#phoneReadout{font:14px monospace}
+#officePhone #worldQuickActions{position:static;display:flex;gap:16px;margin-top:28px}
+#officePhone #worldQuickActions button{width:80px;height:72px;border-radius:12px;align-content:center;gap:6px}
+#officePhone #worldQuickActions button:after{content:attr(aria-label);font:12px system-ui}

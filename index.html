@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=7312b3aac710" />
+  <link rel="stylesheet" href="style.css?v=9cb3e8c6c90b" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -17,10 +17,13 @@
     <div class="world-hud-context" id="worldHudContext" role="status"></div>
   </div>
   <button class="desk-computer-close hidden" id="deskComputerCloseBtn" type="button">Esc / Close Computer</button>
-  <div class="world-quick-actions" id="worldQuickActions" aria-label="World quick actions">
+  <button id="phoneToggle" type="button">Phone · Tab</button>
+  <dialog id="officePhone" aria-label="Founder phone"><div class="phone-speaker"></div><header>SHED MOBILE <button type="button" id="phoneClose" aria-label="Put phone away">×</button></header><h2>Founder phone</h2><p id="phoneReadout"></p>
+  <div class="world-quick-actions" id="worldQuickActions" aria-label="Phone apps">
     <button class="world-action-btn" id="worldShopBtn" type="button" aria-label="Shop" title="Shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6m-18 0q2 4 5 0 2 4 5 0 2 4 5 0 2 3 3 0M5 12v8h14v-8M9 20v-6h5v6"/></svg></button>
     <button class="world-action-btn" id="worldSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button>
   </div>
+  </dialog>
   <div class="mobile-office-controls" id="mobileOfficeControls" aria-label="Mobile office controls">
     <div class="mobile-move-control" id="mobileMoveControl" aria-label="Move">
       <div class="mobile-control-label">MOVE</div>
@@ -660,7 +663,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=23f5d8d8254e"></script>
+  <script src="ui.js?v=8b45d8762ca8"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

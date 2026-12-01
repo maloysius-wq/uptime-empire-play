@@ -32,6 +32,8 @@ try {
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
   for (const name of ['Shop','Settings']) {
+    await page.keyboard.press('Tab');
+    assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
     assert(await page.locator('#world-utility-'+name.toLowerCase()).isVisible());
     await page.locator('#worldUtilityCloseBtn').click();

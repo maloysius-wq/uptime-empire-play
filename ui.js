@@ -978,6 +978,43 @@ const WORKSPACE_SECTION_DEFS = {
       if (this.els.deskComputerCloseBtn) this.els.deskComputerCloseBtn.addEventListener('click', () => this.closeDeskComputer());
       if (this.els.worldShopBtn) this.els.worldShopBtn.addEventListener('click', () => this.openWorldUtility('shop'));
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.addEventListener('click', () => this.openWorldUtility('settings'));
+      const phone = document.getElementById('officePhone'), launcher = document.getElementById('phoneToggle');
+      let resumePhone = false, closingPhone = false;
+      const dismissPhone = (resume = true) => {
+        if (!phone.open || closingPhone) return;
+        closingPhone = true;
+        phone.classList.add('leaving');
+        setTimeout(() => {
+          phone.close(); phone.classList.remove('leaving'); closingPhone = false;
+          if (resume && resumePhone && !this.worldUtilityOpen) this.office3D?.resumeManualControl();
+        }, 140);
+      };
+      const showPhone = () => {
+        if (phone.open || this.computerOpen || this.worldUtilityOpen || document.body.matches('.arcade-active,.wall-placement-mode')) return;
+        resumePhone = !!this.office3D?.isManualControlActive();
+        this.office3D?.releaseManualControl();
+        document.getElementById('phoneReadout').textContent = this.app.formatNumber(this.app.state.credits) + ' CC  ·  ' + this.app.getAvailableMissionTeams() + ' teams available';
+        phone.showModal();
+      };
+      launcher.onclick = showPhone;
+      document.getElementById('phoneClose').onclick = () => dismissPhone();
+      phone.oncancel = e => { e.preventDefault(); dismissPhone(); };
+      phone.addEventListener('click', e => {
+        if (!e.target.closest('#worldQuickActions button')) return;
+        phone.close(); this.resumeAfterUtility = resumePhone;
+      });
+      window.addEventListener('keydown', e => {
+        if (!phone.open && (!document.body.matches('.office-world-mode:not(.arcade-active,.wall-placement-mode,.world-utility-open)') || this.computerOpen || e.target.matches?.('input,textarea,select'))) return;
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!e.repeat) phone.open ? dismissPhone() : showPhone();
+        } else if (phone.open && e.key.startsWith('Arrow')) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const buttons = [...phone.querySelectorAll('button')];
+          const step = ['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1;
+          buttons[(buttons.indexOf(document.activeElement) + buttons.length + step) % buttons.length].focus();
+        } else if (phone.open && ['w','a','s','d','e','p'].includes(e.key.toLowerCase())) e.stopImmediatePropagation();
+      }, true);
       if (this.els.shopMoveModeBtn) this.els.shopMoveModeBtn.addEventListener('click', () => this.startShopMoveMode());
       if (this.els.placementCancelBtn) this.els.placementCancelBtn.addEventListener('click', () => {
         if (this.office3D?.placementMode && this.office3D.cancelPlacementMode) this.office3D.cancelPlacementMode();
