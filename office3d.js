@@ -5104,18 +5104,51 @@
         hand.position.set(0, spec.h * 0.06, 0.082);
         group.add(hand);
       } else if (spec.shelf) {
-        const shelfLevels = id === 'snack-shelf' ? [-0.14, 0.10] : [-0.10];
+        const isSnackShelf = id === 'snack-shelf';
+        const shelfLevels = isSnackShelf ? [-0.14, 0.10] : [-0.10];
+        const snackColors = [0xf15f6d, 0xf7cd61, 0x7edc8b, 0x58d8ff];
+        const snackBodyGeometry = isSnackShelf ? new THREE.BoxGeometry(0.12, 0.095, 0.075) : null;
+        const snackSealGeometry = isSnackShelf ? new THREE.BoxGeometry(0.126, 0.012, 0.079) : null;
+        const snackLabelGeometry = isSnackShelf ? new THREE.BoxGeometry(0.072, 0.032, 0.004) : null;
+        const snackBodyMaterials = isSnackShelf ? snackColors.map(color => makeMat({ color, roughness: 0.58 })) : [];
+        const snackLabelMaterials = isSnackShelf ? [0x7b2830, 0x725018, 0x2e6042, 0x24566a].map(color => makeMat({ color, roughness: 0.64 })) : [];
+        const snackSealMaterial = isSnackShelf ? makeMat({ color: 0xf1dfb7, roughness: 0.68 }) : null;
+        const trophyGeometry = isSnackShelf ? null : new THREE.LatheGeometry([
+          [0, 0], [0.045, 0], [0.045, 0.012], [0.016, 0.012], [0.014, 0.034],
+          [0.025, 0.034], [0.052, 0.045], [0.063, 0.105], [0.052, 0.105],
+          [0.048, 0.055], [0.021, 0.05], [0.018, 0.034], [0, 0.034]
+        ].map(([radius, height]) => new THREE.Vector2(radius, height)), 16);
+        const trophyHandleGeometry = isSnackShelf ? null : new THREE.TorusGeometry(0.027, 0.005, 6, 12);
+        const trophyMaterial = isSnackShelf ? null : makeMat({ color: 0xd7bd6a, metalness: 0.64, roughness: 0.30 });
         shelfLevels.forEach((y, level) => {
-          const shelf = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 0.045, 0.22), makeMat({ color: id === 'snack-shelf' ? 0x273747 : 0x3a2c1d }));
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 0.045, 0.22), makeMat({ color: isSnackShelf ? 0x273747 : 0x3a2c1d }));
           shelf.position.set(0, y, 0.07);
           group.add(shelf);
           for (let i = 0; i < 4; i += 1) {
-            const color = id === 'snack-shelf' ? [0xf15f6d, 0xf7cd61, 0x7edc8b, 0x58d8ff][(i + level) % 4] : 0xd7bd6a;
-            const item = id === 'snack-shelf'
-              ? new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.085, 0.07), makeMat({ color }))
-              : new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.12, 12), makeMat({ color, metalness: 0.55, roughness: 0.35 }));
-            item.position.set(-spec.w * 0.30 + i * spec.w * 0.20, y + (id === 'snack-shelf' ? 0.06 : 0.085), 0.095);
-            group.add(item);
+            const x = -spec.w * 0.30 + i * spec.w * 0.20;
+            const shelfTop = y + 0.0225;
+            if (isSnackShelf) {
+              const variant = (i + level) % snackColors.length;
+              const bodyY = shelfTop + 0.0475;
+              const body = new THREE.Mesh(snackBodyGeometry, snackBodyMaterials[variant]);
+              body.position.set(x, bodyY, 0.095);
+              group.add(body);
+              const seal = new THREE.Mesh(snackSealGeometry, snackSealMaterial);
+              seal.position.set(x, bodyY + 0.043, 0.095);
+              group.add(seal);
+              const label = new THREE.Mesh(snackLabelGeometry, snackLabelMaterials[variant]);
+              label.position.set(x, bodyY, 0.1345);
+              group.add(label);
+            } else {
+              const trophy = new THREE.Mesh(trophyGeometry, trophyMaterial);
+              trophy.position.set(x, shelfTop, 0.10);
+              group.add(trophy);
+              [-1, 1].forEach(side => {
+                const handle = new THREE.Mesh(trophyHandleGeometry, trophyMaterial);
+                handle.position.set(x + side * 0.055, shelfTop + 0.075, 0.10);
+                group.add(handle);
+              });
+            }
           }
         });
       } else {

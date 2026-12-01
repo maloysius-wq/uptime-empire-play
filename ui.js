@@ -1080,6 +1080,8 @@ const WORKSPACE_SECTION_DEFS = {
       }
 
       document.addEventListener('keydown', e => {
+        // The office forwards physical CRT keys from its window listener.
+        if (this.office3D?.arcadeHold && this.arcade?.overlayOpen) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && this.office3D?.moveMode && !this.office3D?.placementMode) {
           e.preventDefault();
           if (this.app.undoPlacement()) { this.renderOffice(); this.toast('Last placement restored.'); }
@@ -1116,6 +1118,7 @@ const WORKSPACE_SECTION_DEFS = {
         }
       });
       document.addEventListener('keyup', e => {
+        if (this.office3D?.arcadeHold && this.arcade?.overlayOpen) return;
         if (this.arcade && this.arcade.overlayOpen) this.handleArcadeKeyUp(e);
       });
       document.addEventListener('contextmenu', e => {
@@ -3406,8 +3409,14 @@ const WORKSPACE_SECTION_DEFS = {
         ctx.fillStyle = cell.revealed ? (cell.mine ? '#ff5a6d' : '#173246') : '#17212d';
         ctx.fillRect(x + 1, y + 1, cellSize - 3, cellSize - 3);
         ctx.strokeStyle = cell.revealed ? '#4b6d82' : '#45f7ff'; ctx.lineWidth = 1; ctx.strokeRect(x + 1, y + 1, cellSize - 3, cellSize - 3);
-        if (cell.revealed && cell.mine) this.drawCabinetText(ctx, '*', x + 11, y + 12, 16, '#fff', 'center');
-        else if (cell.flagged) this.drawCabinetText(ctx, 'F', x + 11, y + 12, 12, '#ffd34d', 'center');
+        if (!cell.revealed) {
+          ctx.fillStyle = '#3c6573'; ctx.fillRect(x+3,y+3,16,2); ctx.fillRect(x+3,y+4,2,14);
+        }
+        if (cell.revealed && cell.mine) this.drawCabinetSprite(ctx,'bombmopper',x+5,y+5,1,'#353546');
+        else if (cell.flagged) {
+          ctx.fillStyle = '#e3edf1'; ctx.fillRect(x+7,y+5,2,13); ctx.fillRect(x+5,y+17,10,2);
+          ctx.fillStyle = '#ffbe4b'; ctx.fillRect(x+9,y+5,8,3); ctx.fillRect(x+9,y+8,5,2);
+        }
         else if (cell.revealed && cell.adj) this.drawCabinetText(ctx, cell.adj, x + 11, y + 12, 12, ['#fff', '#57f4ff', '#7dff68', '#ff4fd8'][Math.min(3, cell.adj - 1)], 'center');
       });
       this.drawCabinetText(ctx, game.message.toUpperCase(), 256, 323, 10, game.over ? (game.won ? '#7dff68' : '#ff5a6d') : '#d5efff', 'center');
@@ -3429,11 +3438,31 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.fillStyle = card?.faceUp ? '#e8f4ff' : '#35244e';
       ctx.fillRect(x, y, 52, 66);
       ctx.strokeStyle = selected ? '#ffd34d' : '#45f7ff'; ctx.lineWidth = selected ? 3 : 1; ctx.strokeRect(x, y, 52, 66);
-      if (!card?.faceUp) { this.drawCabinetText(ctx, 'SYS', x + 26, y + 31, 10, '#ff9ddd', 'center'); return; }
+      if (!card?.faceUp) {
+        ctx.strokeStyle='#b66eac'; ctx.strokeRect(x+4,y+4,44,58);
+        ctx.fillStyle='#814d84';
+        for(let row=0;row<6;row++) for(let col=0;col<4;col++){
+          const dx=x+9+col*10, dy=y+8+row*9;
+          ctx.fillRect(dx,dy+2,5,2); ctx.fillRect(dx+2,dy,1,6);
+        }
+        ctx.fillStyle='#35244e'; ctx.fillRect(x+13,y+24,26,16);
+        this.drawCabinetText(ctx,'UE',x+26,y+32,13,'#ffe2a0','center'); return;
+      }
       const red = card.color === 'red';
       const suit = this.arcadeSuitGlyph(card.suit);
       this.drawCabinetText(ctx, `${card.rank}${suit}`, x + 5, y + 11, 10, red ? '#d92d53' : '#142030');
-      this.drawCabinetText(ctx, suit, x + 26, y + 37, 19, red ? '#d92d53' : '#142030', 'center');
+      const ink = red ? '#bf3453' : '#19334b';
+      const count = Number(card.rank);
+      if (count >= 2 && count <= 10) {
+        const rows = Math.ceil(count / 2);
+        for(let i=0;i<count;i++){
+          const row=Math.floor(i/2), single=i===count-1 && count%2===1;
+          this.drawCabinetText(ctx,suit,x+(single?26:i%2?34:18),y+22+row*32/Math.max(1,rows-1),11,ink,'center');
+        }
+      } else {
+        ctx.strokeStyle=red?'#dcacb8':'#b1c6cd';ctx.strokeRect(x+13,y+19,26,33);
+        this.drawCabinetText(ctx,suit,x+26,y+36,21,ink,'center');
+      }
     },
 
     renderCabinetSolitaire(ctx, game) {
@@ -3470,12 +3499,23 @@ const WORKSPACE_SECTION_DEFS = {
       ctx.save();
       ctx.translate(shake, 0);
       ctx.fillStyle = sector.bg; ctx.fillRect(124, 58, 264, 258);
-      [168, 256, 344].forEach(x => { ctx.strokeStyle = 'rgba(69,247,255,0.24)'; ctx.beginPath(); ctx.moveTo(x, 58); ctx.lineTo(x, 316); ctx.stroke(); });
-      for (let y = 72 + (Math.floor(time * 150) % 32); y < 312; y += 32) { ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(125, y, 263, 3); }
+      const roadOffset = Math.floor(game.distance || 0) % 32;
+      for (let y = 58 + roadOffset - 32; y < 316; y += 32) {
+        const top = Math.max(58,y), bottom = Math.min(316,y+15);
+        if (bottom <= top) continue;
+        ctx.fillStyle = '#68808c';
+        for (const x of [211,299]) ctx.fillRect(x,top,2,bottom-top);
+        ctx.fillStyle = '#97b2ae';
+        for (const x of [124,383]) ctx.fillRect(x,top,5,bottom-top);
+      }
+      ctx.fillStyle='#405361';
+      ctx.fillRect(130,58,2,258); ctx.fillRect(380,58,2,258);
       this.drawCabinetText(ctx, `LOOP ${game.loop} X${difficulty.toFixed(2)} SECTOR ${game.sector + 1}/5 ${sector.name}`, 26, 63, 9, '#d5efff');
       this.drawCabinetText(ctx, `LIVES ${game.lives}`, 26, 82, 11, '#ffd34d');
       this.drawCabinetText(ctx, `SCORE ${game.score}`, 486, 63, 10, '#d5efff', 'right');
       this.drawCabinetText(ctx, `${Math.max(0, Math.ceil(game.sessionDuration - game.sessionTime))}S`, 486, 82, 11, '#7dff68', 'right');
+      ctx.save();
+      ctx.beginPath(); ctx.rect(124, 58, 264, 258); ctx.clip();
       game.obstacles.forEach(item => {
         const x = 168 + item.lane * 88, y = item.y * 0.75 + 62;
         if (item.kind === 'spike') { ctx.fillStyle = '#ff5a6d'; ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x - 24, y + 12); ctx.lineTo(x + 24, y + 12); ctx.fill(); }
@@ -3486,9 +3526,18 @@ const WORKSPACE_SECTION_DEFS = {
       game.pickups.forEach(item => {
         const x = 168 + item.lane * 88, y = item.y * 0.75 + 62;
         const color = item.kind === 'shield' ? '#45f7ff' : item.kind === 'patch' ? '#ffd34d' : item.kind === 'phase' ? '#c1a2ff' : item.kind === 'scrubber' ? '#ff9bd4' : '#7dff68';
-        ctx.fillStyle = color; ctx.fillRect(x - 11, y - 11, 22, 22); ctx.fillStyle = '#07121c'; ctx.fillRect(x - 3, y - 7, 6, 14); ctx.fillRect(x - 7, y - 3, 14, 6);
+        ctx.fillStyle = '#061c26'; ctx.fillRect(x-12,y-12,24,24);
+        ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(x-10,y-10,20,20);
+        const glyph = {boost:'»',shield:'◇',patch:'+',phase:'≈',scrubber:'×'}[item.kind];
+        this.drawCabinetText(ctx,glyph,x,y,18,color,'center');
       });
-      const carX = 168 + game.lane * 88; ctx.fillStyle = '#ffd34d'; ctx.fillRect(carX - 24, 282, 48, 20); ctx.fillStyle = '#ff5a6d'; ctx.fillRect(carX - 13, 274, 26, 10);
+      const carX = 168 + game.lane * 88;
+      if (game.shield > 0 || game.invuln > 0) {
+        ctx.strokeStyle=game.shield>0?'#45f7ff':'#c1a2ff';ctx.lineWidth=2;
+        ctx.strokeRect(carX-22,267,44,40);
+      }
+      this.drawCabinetSprite(ctx,'circuitBreaker',carX-18,271,3,'#ffd34d');
+      ctx.restore();
       ctx.fillStyle = '#25344a'; ctx.fillRect(124, 326, 264, 8); ctx.fillStyle = '#7dff68'; ctx.fillRect(124, 326, Math.min(264, game.sessionTime / game.sessionDuration * 264), 8);
       this.drawCabinetText(ctx, 'TAP A LANE OR USE A/D  //  SHIELD, PHASE, PATCH, SCRUB', 256, 353, 9, '#7dff68', 'center');
       if (game.over) this.drawCabinetText(ctx, 'PACKET LOSS - RESTART TO RUN AGAIN', 256, 370, 10, '#ff5a6d', 'center');
@@ -4144,6 +4193,7 @@ const WORKSPACE_SECTION_DEFS = {
       const activeGame = this.arcade.currentGameId;
       if (key === 'p' && (activeGame === 'circuitBreaker' || activeGame === 'mortalKonfig')) {
         e.preventDefault();
+        if (e.repeat) return;
         this.arcade.gamePaused = !this.arcade.gamePaused;
         this.arcade.keys.p = false;
         this.arcade.lastTs = this.arcadePerfNow();

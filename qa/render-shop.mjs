@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage();
   await page.goto(process.env.UPTIME_QA_URL || pathToFileURL(resolve('index.html')).href);
   await page.waitForFunction(()=>window.UptimeEmpireUI?.office3D?.assetsReady,null,{timeout:90000});
-  const models = await page.evaluate(()=>{
+  const models = await page.evaluate((selected)=>{
     const ui = window.UptimeEmpireUI, office = ui.office3D, T = office.THREE;
     const renderer = new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
     renderer.setSize(192,192);
@@ -24,6 +24,7 @@ try {
     const results = {};
     for(const category of ['office','desk','floor','wall','lighting','furniture','shelf']){
       for(const item of window.UptimeEmpireData.cosmetics[category]){
+        if (selected.length && !selected.includes(item.id)) continue;
         const zone = ui.getCosmeticPlacementZone(category,item.id);
         if (!zone || item.id==='default' || item.id==='floor-bot') continue;
         let model;
@@ -57,7 +58,7 @@ try {
     }
     renderer.dispose();
     return results;
-  });
+  }, process.argv.slice(2));
   for(const [id,encoded] of Object.entries(models)){
     const bytes=Buffer.from(encoded,'base64');assert(bytes.length>180,id+' preview empty');
     await writeFile(resolve(dest,id+'.webp'),bytes);

@@ -55,10 +55,27 @@ try {
   for (const [i,[id,x,y,check]] of cases.entries()) {
     await click(200,104+i*43);
     await page.waitForFunction(id=>UptimeEmpireUI.arcade.currentGameId===id,id);
+    if (id === 'bombmopper') {
+      const flag = await point(172,84);
+      await page.mouse.click(...flag,{button:'right'});
+      await page.waitForFunction(()=>UptimeEmpireUI.arcade.games.bombmopper.cells[1].flagged);
+      await page.mouse.click(...flag,{button:'right'});
+      await page.waitForFunction(()=>!UptimeEmpireUI.arcade.games.bombmopper.cells[1].flagged);
+    }
     await click(x,y);
     await page.waitForFunction('(' + check + ')(UptimeEmpireUI.arcade.games["'+id+'"])',null,{timeout:4000});
     await page.screenshot({path:resolve(output,id+'.png')});
     assert(await page.evaluate(()=>typeof UptimeEmpireUI.office3D.arcadeScreenRenderer === 'function'),id+' fell back to placeholder');
+    if (id === 'stackOverflow') {
+      await click(210,345);
+      await page.waitForFunction(()=>UptimeEmpireUI.arcade.games.stackOverflow.waste.length===0);
+    }
+    if (id === 'circuitBreaker' || id === 'mortalKonfig') {
+      await click(386,29);
+      await page.waitForFunction(()=>UptimeEmpireUI.arcade.gamePaused);
+      await page.keyboard.press('p');
+      await page.waitForFunction(()=>!UptimeEmpireUI.arcade.gamePaused);
+    }
     await click(44,29);
     await page.waitForFunction(()=>!UptimeEmpireUI.arcade.currentGameId);
   }
