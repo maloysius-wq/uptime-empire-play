@@ -9738,5 +9738,11 @@ body.world-utility-open #officePhone .phone-home{display:none}
 #counterTools button{white-space:nowrap}
 #ceilingKit{padding:10px 0 16px;border-bottom:1px solid #64827b}
 #ceilingControls:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#officePhone #worldQuickActions{flex-wrap:wrap}
+#officePhone #worldQuickActions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 6px;width:100%;padding:0;margin-inline:0}
+#officePhone #worldQuickActions button{width:100%;min-width:0;height:auto;display:grid;grid-template-rows:auto 18px;justify-items:center;align-content:start;gap:5px;border:0;background:transparent;box-shadow:none;backdrop-filter:none;text-transform:none;letter-spacing:0}
+#officePhone #worldQuickActions svg{display:block;width:min(52px,100%);height:auto;aspect-ratio:1;padding:12px;border-radius:13px;border:1px solid #9ec6cb;background:#24515c;box-shadow:0 2px 4px #06161b55}
+#officePhone #worldShopBtn svg{background:#176451}
+#officePhone #worldSettingsBtn svg{background:#504e82}
+#officePhone #ceilingApp svg{background:#785325}
+#officePhone #worldQuickActions button:after{font:600 12px/18px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #102534}
 #officePhone #ceilingApp[hidden]{display:none}
