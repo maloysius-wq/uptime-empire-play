@@ -31,16 +31,25 @@ try {
   assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
-  for (const name of ['Shop','Settings']) {
+  for (const name of ['Shop','Settings','Suite']) {
     await page.keyboard.press('Tab');
     assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
     assert(await page.locator('#world-utility-'+name.toLowerCase()).isVisible());
     assert(await page.locator('#officePhone[open] #world-utility-'+name.toLowerCase()).isVisible());
     if (name === 'Shop') {
+      assert.equal(await page.locator('#world-utility-shop #suiteUpgradeCard').count(),0);
+      for (const category of ['floorFinish','wallFinish']) {
+        await page.selectOption('#counterDepartment',category);
+        const imgs=page.locator('#shopList img');
+        assert.equal(await imgs.count(),await page.evaluate(c=>UptimeEmpireData.cosmetics[c].length,category));
+        await imgs.evaluateAll(images=>Promise.all(images.map(img=>{img.loading='eager';return img.decode()})));
+      }
       await page.selectOption('#counterDepartment','lighting');
       await page.locator('#shopList .counter-inspect summary').first().click();
       assert(await page.locator('#shopList .counter-inspect[open]').count());
+    } else if (name === 'Suite') {
+      assert(await page.locator('#world-utility-suite #suiteUpgradeCard').isVisible());
     } else {
       for (const key of ['graphics','saves','audio']) {
         await page.locator('[data-deck="'+key+'"]').click();

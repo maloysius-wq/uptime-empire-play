@@ -987,6 +987,7 @@ const WORKSPACE_SECTION_DEFS = {
       if (this.els.deskComputerCloseBtn) this.els.deskComputerCloseBtn.addEventListener('click', () => this.closeDeskComputer());
       if (this.els.worldShopBtn) this.els.worldShopBtn.addEventListener('click', () => this.openWorldUtility('shop'));
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.addEventListener('click', () => this.openWorldUtility('settings'));
+      document.getElementById('worldSuiteBtn').onclick = () => this.openWorldUtility('suite');
       const phone = document.getElementById('officePhone'), launcher = document.getElementById('phoneToggle');
       let resumePhone = false, closingPhone = false;
       const overlay = this.els.worldUtilityOverlay, anchor = document.createComment('world utility mount');
@@ -1432,7 +1433,7 @@ const WORKSPACE_SECTION_DEFS = {
 
     syncWorldUtility() {
       const open = !!this.worldUtilityOpen;
-      const utility = this.currentWorldUtility === 'settings' ? 'settings' : 'shop';
+      const utility = this.currentWorldUtility;
       if (open && utility === 'settings') this.renderRadioControls();
       document.body.classList.toggle('world-utility-open', open);
       if (this.els.worldUtilityOverlay) {
@@ -1444,7 +1445,7 @@ const WORKSPACE_SECTION_DEFS = {
       });
       if (this.els.worldShopBtn) this.els.worldShopBtn.classList.toggle('active', open && utility === 'shop');
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.classList.toggle('active', open && utility === 'settings');
-      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'settings' ? 'Control Deck' : 'Supply Counter';
+      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'suite' ? 'Office Suite Upgrade' : utility === 'settings' ? 'Control Deck' : 'Supply Counter';
       if (this.els.worldUtilitySubtitle) {
         this.els.worldUtilitySubtitle.textContent = utility === 'settings'
           ? 'Audio, save tools, import/export, and reset controls.'
@@ -1455,7 +1456,7 @@ const WORKSPACE_SECTION_DEFS = {
     openWorldUtility(utility = 'shop') {
       if (!this.worldUtilityOpen) this.resumeAfterUtility = !!this.office3D?.isManualControlActive?.();
       if (this.computerOpen) this.closeDeskComputer(false);
-      this.currentWorldUtility = utility === 'settings' ? 'settings' : 'shop';
+      this.currentWorldUtility = ['suite','settings'].includes(utility) ? utility : 'shop';
       this.worldUtilityOpen = true;
       if (this.office3D && this.office3D.releaseManualControl) this.office3D.releaseManualControl();
       this.syncWorldUtility();
@@ -5927,7 +5928,8 @@ const WORKSPACE_SECTION_DEFS = {
         const previewClasses = `cosmetic-preview${isFinishCategory ? ' finish-swatch' : ''}`;
         const previewStyle = isFinishCategory ? ` style="${this.getFinishPreviewStyle(category, item.id)}"` : '';
         const modelPreview = placeable && item.id !== 'floor-bot' && item.id !== 'default';
-        const previewIcon = modelPreview ? `<img class="shop-model-photo" src="assets/shop/${item.id}.webp" alt="" loading="lazy">` : isFinishCategory ? '' : `<span class="cosmetic-preview-icon">${item.icon}</span>`;
+        const roomFinish = category === 'wallFinish' || category === 'floorFinish';
+        const previewIcon = roomFinish || modelPreview ? `<img class="shop-model-photo" src="assets/shop/${roomFinish ? category+'-' : ''}${item.id}.webp" alt="" loading="lazy">` : isFinishCategory ? '' : `<span class="cosmetic-preview-icon">${item.icon}</span>`;
         const nameIcon = '';
         let label = this.app.formatNumber(item.cost) + ' CC';
         let buttonLabel = 'Buy';

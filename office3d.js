@@ -3969,7 +3969,7 @@
       }
 
       const wallMat = new THREE.MeshStandardMaterial({ map: this.makeWallTexture(this.state.wallFinish), roughness: 0.98, metalness: 0.02, side: THREE.DoubleSide });
-      wallMat.map.wrapS = wallMat.map.wrapT = THREE.RepeatWrapping;
+      wallMat.map.wrapS = wallMat.map.wrapT = this.state.wallFinish === 'circuit-board' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
       wallMat.map.repeat.set(Math.max(4, room.width / 1.25), Math.max(3, room.height / 1.15));
 
       if (this.state.floorFinish === 'aesthetic-tile' || this.state.floorFinish === 'sci-fi-tile') {
@@ -6374,9 +6374,9 @@
         for (let y = 0; y <= 512; y += 32) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(512,y); ctx.stroke(); }
       } else if (id === 'signal-blue') {
         ctx.fillStyle = colors[1];
-        for (let x = 0; x < 512; x += 56) ctx.fillRect(x + 48, 0, 4, 512);
+        for (let x = 0; x < 512; x += 64) ctx.fillRect(x + 48, 0, 4, 512);
         ctx.fillStyle = 'rgba(185,236,255,0.08)';
-        for (let y = 0; y < 512; y += 72) ctx.fillRect(0, y, 512, 5);
+        for (let y = 0; y < 512; y += 64) ctx.fillRect(0, y, 512, 5);
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.025)';
         for (let x = 0; x < 512; x += 32) ctx.fillRect(x, 0, 3, 512);
@@ -6478,24 +6478,27 @@
       ctx.fillRect(0, 0, 512, 512);
       if (id === 'warm-oak') {
         ctx.fillStyle = colors[1];
-        for (let x = 0; x < 512; x += 48) ctx.fillRect(x, 0, 42, 512);
-        ctx.fillStyle = 'rgba(40,18,8,0.18)';
-        for (let x = 44; x < 512; x += 48) ctx.fillRect(x, 0, 4, 512);
+        for (let x = 0; x < 512; x += 64) {
+          ctx.fillRect(x,0,2,512);
+          ctx.fillRect(x,(x*3)%512,64,2);
+          ctx.strokeStyle='rgba(62,32,16,.25)';
+          for(let g=6;g<64;g+=7){ctx.beginPath();for(let y=0;y<=512;y+=4){const px=x+g+2*Math.sin(y*Math.PI/128+g+x)+Math.sin(y*Math.PI/32+g);if(y)ctx.lineTo(px,y);else ctx.moveTo(px,y)}ctx.stroke()}
+        }
       } else if (id === 'dark-rubber') {
         ctx.fillStyle = colors[1];
         ctx.fillRect(0, 0, 512, 512);
         ctx.fillStyle = 'rgba(255,255,255,0.05)';
-        for (let y = 16; y < 512; y += 24) for (let x = 16; x < 512; x += 24) ctx.fillRect(x, y, 2, 2);
+        for (let y = 8; y < 512; y += 16) for (let x = 8; x < 512; x += 16) {ctx.beginPath();ctx.arc(x+(y%32===8?4:0),y,3,0,Math.PI*2);ctx.fill()}
       } else if (id === 'hex-epoxy') {
         ctx.fillStyle = colors[1];
         ctx.fillRect(0, 0, 512, 512);
         ctx.strokeStyle = 'rgba(104,216,255,0.18)';
         ctx.lineWidth = 2;
-        const w = 26, h = 22;
-        for (let row = 0; row < 28; row++) {
-          for (let col = 0; col < 22; col++) {
-            const ox = col * (w * 1.5) + ((row % 2) ? w * 0.75 : 0) - 20;
-            const oy = row * h - 12;
+        const w = 128/3, h = 32;
+        for (let row = -2; row < 34; row++) {
+          for (let col = -1; col < 9; col++) {
+            const ox = col * 64 + ((row % 2) ? 32 : 0);
+            const oy = row * 16;
             ctx.beginPath();
             ctx.moveTo(ox + w*0.25, oy);
             ctx.lineTo(ox + w*0.75, oy);
@@ -6510,16 +6513,17 @@
       } else if (id === 'aurora-laminate') {
         ctx.fillStyle = colors[1];
         ctx.fillRect(0, 0, 512, 512);
-        for (let x = 0; x < 512; x += 42) {
-          ctx.fillStyle = (Math.floor(x / 42) % 2 === 0) ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
-          ctx.fillRect(x, 0, 40, 512);
+        for (let x = 0; x < 512; x += 64) {
+          ctx.fillStyle = (x % 128 === 0) ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
+          ctx.fillRect(x, 0, 62, 512);
           ctx.fillStyle = 'rgba(255,255,255,0.05)';
           ctx.fillRect(x + 39, 0, 2, 512);
         }
-        const ag = ctx.createLinearGradient(0, 0, 512, 512);
+        const ag = ctx.createLinearGradient(0, 0, 512, 0);
         ag.addColorStop(0, 'rgba(255,127,209,0.10)');
         ag.addColorStop(0.5, 'rgba(104,216,255,0.08)');
-        ag.addColorStop(1, 'rgba(127,255,174,0.08)');
+        ag.addColorStop(.75, 'rgba(127,255,174,0.08)');
+        ag.addColorStop(1, 'rgba(255,127,209,0.10)');
         ctx.fillStyle = ag;
         ctx.fillRect(0,0,512,512);
       } else if (id === 'aesthetic-tile') {
@@ -6560,10 +6564,10 @@
         ctx.fillRect(0, 0, 512, 512);
         ctx.strokeStyle = 'rgba(255,192,95,0.28)';
         ctx.lineWidth = 2;
-        for (let x = 0; x <= 512; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
-        for (let y = 0; y <= 512; y += 44) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
+        for (let x = 0; x <= 512; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+        for (let y = 0; y <= 512; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
         ctx.fillStyle = 'rgba(255,208,119,0.18)';
-        for (let x = 22; x < 512; x += 88) for (let y = 22; y < 512; y += 88) ctx.fillRect(x, y, 6, 6);
+        for (let x = 30; x < 512; x += 64) for (let y = 30; y < 512; y += 64) ctx.fillRect(x, y, 4, 4);
       } else {
         ctx.fillStyle = colors[1];
         for (let y = 0; y < 512; y += 64) ctx.fillRect(0, y, 512, 32);

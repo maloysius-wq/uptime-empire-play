@@ -20,6 +20,7 @@
   <button id="phoneToggle" type="button">Phone · Tab</button>
   <dialog id="officePhone" aria-label="Founder phone"><div class="phone-screen"><div class="phone-speaker"></div><header>SHED MOBILE <button type="button" id="phoneClose" aria-label="Put phone away">×</button></header><div class="phone-home"><h2>Founder phone</h2><p id="phoneReadout"></p>
   <div class="world-quick-actions" id="worldQuickActions" aria-label="Phone apps">
+    <button class="world-action-btn" id="worldSuiteBtn" type="button" aria-label="Suite" title="Office suite upgrades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l8-4v18m0-12h6v12M8 9v2m0 3v2m8-3v2"/></svg></button>
     <button class="world-action-btn" id="worldShopBtn" type="button" aria-label="Shop" title="Shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6m-18 0q2 4 5 0 2 4 5 0 2 4 5 0 2 3 3 0M5 12v8h14v-8M9 20v-6h5v6"/></svg></button>
     <button class="world-action-btn" id="worldSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button>
   </div>
@@ -483,7 +484,6 @@
             </div>
           </div>
           <label class="counter-filter">Department <select id="counterDepartment"></select></label>
-          <details class="counter-office"><summary>Office expansion</summary><div class="suite-upgrade-card cardless" id="suiteUpgradeCard"></div></details>
           <div class="shop-move-mode-bar cardless" id="shopMoveModeBar">
             <div>
               <strong>Arrange the office directly</strong>
@@ -508,6 +508,7 @@
           <div id="shopList" class="stack modal-list"></div>
         </section>
         
+        <section class="world-utility-section" id="world-utility-suite"><div class="suite-upgrade-card cardless" id="suiteUpgradeCard"></div></section>
         <section class="world-utility-section" id="world-utility-settings">
           <div class="office-head">
             <div>
@@ -610,7 +611,7 @@
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=bd663312394a"></script>
+  <script src="office3d.js?v=de3c6b70f668"></script>
   <script>
     (() => {
       // Save migration and the radio menu need station metadata before audio is requested.
@@ -666,7 +667,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=69af27476eed"></script>
+  <script src="ui.js?v=ae1dc3f11b5f"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">
