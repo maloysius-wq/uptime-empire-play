@@ -9739,3 +9739,4 @@ body.world-utility-open #officePhone .phone-home{display:none}
 #ceilingKit{padding:10px 0 16px;border-bottom:1px solid #64827b}
 #ceilingControls:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #officePhone #worldQuickActions{flex-wrap:wrap}
+#officePhone #ceilingApp[hidden]{display:none}

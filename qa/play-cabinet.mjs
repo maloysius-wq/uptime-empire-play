@@ -49,10 +49,15 @@ try {
       await page.selectOption('#counterDepartment','lighting');
       assert(await page.locator('#buyCeilingKit').isDisabled());
       await page.evaluate(()=>{UptimeEmpire.state.credits=30000000;UptimeEmpire.renderAll()});
+      page.once('dialog',async d=>{assert.match(d.message(),/Lights on your phone/);await d.accept()});
       await page.locator('#buyCeilingKit').click();
+      await page.locator('#worldUtilityCloseBtn').click();
+      await page.locator('#ceilingApp').click();
       await page.locator('#ceilingColor').fill('#ff8811');
       for(const pattern of ['Breathe','Spectrum','Off','Wave']) await page.selectOption('#ceilingPattern',pattern);
       assert(await page.evaluate(()=>UptimeEmpire.state.ceilingKit.owned&&UptimeEmpireUI.office3D.ceilingRails.materials.length===4));
+      await page.locator('#worldUtilityCloseBtn').click();
+      await page.locator('#worldShopBtn').click();
       await page.locator('.world-utility-card').evaluate(e=>e.scrollTop=e.scrollHeight);
       assert(await page.locator('#counterTools').evaluate(e=>{const r=e.getBoundingClientRect(),box=e.closest('.world-utility-card').getBoundingClientRect();return r.top>=box.top-2&&r.bottom<box.bottom}));
       await page.locator('#shopList .counter-inspect summary').first().click();

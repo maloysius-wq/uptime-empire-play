@@ -608,9 +608,16 @@ const WORKSPACE_SECTION_DEFS = {
       });
 
       const department = document.getElementById('counterDepartment');
-      const kitBuy=document.getElementById('buyCeilingKit'),kitColor=document.getElementById('ceilingColor'),kitPattern=document.getElementById('ceilingPattern');
-      kitBuy.onclick=()=>{const s=this.app.state;if(s.ceilingKit.owned||s.credits<25000000)return;s.credits-=25000000;s.ceilingKit.owned=true;this.app.save(false);this.app.renderAll()};
-      kitColor.onchange=kitPattern.onchange=()=>{const kit=this.app.state.ceilingKit;if(!kit.owned)return;kit.color=kitColor.value;kit.pattern=kitPattern.value;this.app.save(false);this.app.renderAll()};
+      const kitColor=document.getElementById('ceilingColor'),kitPattern=document.getElementById('ceilingPattern');
+      this.els.shopList.addEventListener('click',e=>{
+        if(!e.target.closest('#buyCeilingKit'))return;
+        const s=this.app.state;if(s.ceilingKit.owned||s.credits<25000000)return;
+        s.credits-=25000000;s.ceilingKit.owned=true;this.app.save(false);this.app.renderAll();
+        window.alert('Ceiling lights installed. Open Lights on your phone to change their color and pattern.');
+      });
+      document.getElementById('ceilingApp').onclick=()=>{const kit=this.app.state.ceilingKit;if(!kit.owned)return;kitColor.value=kit.color;kitPattern.value=kit.pattern;this.openWorldUtility('lights')};
+      kitColor.oninput=()=>{if(this.app.state.ceilingKit.owned)this.app.state.ceilingKit.color=kitColor.value};
+      kitColor.onchange=kitPattern.onchange=()=>{const kit=this.app.state.ceilingKit;if(!kit.owned)return;kit.color=kitColor.value;kit.pattern=kitPattern.value;this.app.save(false);this.renderOffice()};
       for (const button of this.els.shopTabs.querySelectorAll('[data-shop-view]')) department.add(new Option(button.textContent,button.dataset.shopView));
       department.onchange = () => this.els.shopTabs.querySelector(`[data-shop-view="${department.value}"]`).click();
       document.getElementById('deckTabs').onclick = event => {
@@ -1011,6 +1018,7 @@ const WORKSPACE_SECTION_DEFS = {
       const showPhone = () => {
         if (phone.open || this.computerOpen || this.worldUtilityOpen || document.body.matches('.arcade-active,.wall-placement-mode')) return;
         resumePhone = !!this.office3D?.isManualControlActive();
+        document.getElementById('ceilingApp').hidden=!this.app.state.ceilingKit?.owned;
         this.office3D?.releaseManualControl();
         document.getElementById('phoneReadout').textContent = this.app.formatNumber(this.app.state.credits) + ' CC  ·  ' + this.app.getAvailableMissionTeams() + ' teams available';
         phone.querySelector('.phone-screen').append(overlay);
@@ -1036,7 +1044,7 @@ const WORKSPACE_SECTION_DEFS = {
           if (!e.repeat) phone.open ? dismissPhone() : showPhone();
         } else if (phone.open && !this.worldUtilityOpen && e.key.startsWith('Arrow')) {
           e.preventDefault(); e.stopImmediatePropagation();
-          const buttons = [...phone.querySelectorAll('button')];
+          const buttons = [...phone.querySelectorAll('button')].filter(button=>!button.disabled&&button.getClientRects().length);
           const step = ['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1;
           buttons[(buttons.indexOf(document.activeElement) + buttons.length + step) % buttons.length].focus();
         } else if (phone.open && ['w','a','s','d','e','p'].includes(e.key.toLowerCase())) e.stopImmediatePropagation();
@@ -1448,7 +1456,7 @@ const WORKSPACE_SECTION_DEFS = {
       });
       if (this.els.worldShopBtn) this.els.worldShopBtn.classList.toggle('active', open && utility === 'shop');
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.classList.toggle('active', open && utility === 'settings');
-      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'suite' ? 'Office Suite Upgrade' : utility === 'settings' ? 'Control Deck' : 'Supply Counter';
+      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'lights' ? 'Lights' : utility === 'suite' ? 'Office Suite Upgrade' : utility === 'settings' ? 'Control Deck' : 'Supply Counter';
       if (this.els.worldUtilitySubtitle) {
         this.els.worldUtilitySubtitle.textContent = utility === 'settings'
           ? 'Audio, save tools, import/export, and reset controls.'
@@ -1459,7 +1467,7 @@ const WORKSPACE_SECTION_DEFS = {
     openWorldUtility(utility = 'shop') {
       if (!this.worldUtilityOpen) this.resumeAfterUtility = !!this.office3D?.isManualControlActive?.();
       if (this.computerOpen) this.closeDeskComputer(false);
-      this.currentWorldUtility = ['suite','settings'].includes(utility) ? utility : 'shop';
+      this.currentWorldUtility = ['suite','settings','lights'].includes(utility) ? utility : 'shop';
       this.worldUtilityOpen = true;
       if (this.office3D && this.office3D.releaseManualControl) this.office3D.releaseManualControl();
       this.syncWorldUtility();
@@ -5898,13 +5906,8 @@ const WORKSPACE_SECTION_DEFS = {
       if (category !== this.app.state.currentShopView) this.app.state.currentShopView = category;
       const filter = document.getElementById('counterDepartment');
       if (filter) filter.value = category;
-      const kit=this.app.state.ceilingKit,kitCard=document.getElementById('ceilingKit');
-      if(kitCard && kit){
-        kitCard.hidden=category!=='lighting';
-        const buy=document.getElementById('buyCeilingKit');buy.hidden=kit.owned;buy.disabled=kit.owned||this.app.state.credits<25000000;
-        document.getElementById('ceilingControls').hidden=!kit.owned;
-        document.getElementById('ceilingColor').value=kit.color;document.getElementById('ceilingPattern').value=kit.pattern;
-      }
+      const kit=this.app.state.ceilingKit;
+      document.getElementById('ceilingApp').hidden=!kit?.owned;
       const currentSuite = this.app.getOfficeSuiteDef();
       const nextSuite = this.app.state.officeTier < DATA.officeSuiteDefs.length - 1 ? this.app.getOfficeSuiteDef(this.app.state.officeTier + 1) : null;
       this.els.suiteUpgradeCard.innerHTML = nextSuite ? `
@@ -5923,7 +5926,8 @@ const WORKSPACE_SECTION_DEFS = {
       const slotlessCategory = this.app.isSlotlessCosmeticCategory ? this.app.isSlotlessCosmeticCategory(category) : ['outfit', 'wallFinish', 'floorFinish', 'deskFinish', 'chairFinish', 'deskFrame'].includes(category);
       const items = (DATA.cosmetics[category] || []).filter(item => slotlessCategory || item.id !== 'default');
       const placementStatuses = this.office3D?.getDecorationPlacementStatuses?.() || {};
-      this.els.shopList.innerHTML = items.map(item => {
+      const kitRow=category==='lighting' ? `<article class="manager-card card cosmetic-card"><div class="cosmetic-card-layout"><div class="cosmetic-preview" aria-hidden="true"><svg viewBox="0 0 64 64" width="60"><path d="m6 23 31-12 21 13-30 14z" fill="none" stroke="#85eeed" stroke-width="4"/></svg></div><div class="cosmetic-copy"><div class="manager-name">Ceiling perimeter lights</div><span class="tag">${kit?.owned?'Installed':'25M CC'}</span><details class="counter-inspect"><summary>Inspect</summary>Continuous LED rails fitted to all four ceiling edges.</details><div class="manager-actions"><button class="buy-btn" id="buyCeilingKit" ${kit?.owned||this.app.state.credits<25000000?'disabled':''}>${kit?.owned?'Installed':'Buy + Install'}</button></div></div></div></article>`:'';
+      const catalogHtml = kitRow + items.map(item => {
         const isLighting = category === 'lighting';
         const ownedQuantity = this.app.getCosmeticOwnedQuantity ? this.app.getCosmeticOwnedQuantity(category, item.id) : (this.app.state.purchasedCosmetics[category][item.id] ? 1 : 0);
         const maxQuantity = isLighting && this.app.getLightingMaxQuantity ? this.app.getLightingMaxQuantity(item.id) : 1;
@@ -5994,6 +5998,10 @@ const WORKSPACE_SECTION_DEFS = {
             </div>
           </article>`;
       }).join('');
+      if(this.lastCatalogHtml!==catalogHtml){
+        this.els.shopList.innerHTML=catalogHtml;
+        this.lastCatalogHtml=catalogHtml;
+      }
     },
 
 

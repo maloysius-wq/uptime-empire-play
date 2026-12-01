@@ -3973,7 +3973,7 @@
 
       // When the dynamic-light budget is full, bake the remaining fixtures into a
       // small room-space light field. One texture lookup regardless of lamp count.
-      this.roomSpillCanvas ||= makeCanvas(96,96);
+      this.roomSpillCanvas ||= makeCanvas(96,96*8);
       this.roomSpillTexture ||= new THREE.CanvasTexture(this.roomSpillCanvas);
       this.roomSpillTexture.generateMipmaps=false;
       this.roomSpillTexture.minFilter=THREE.LinearFilter;
@@ -4000,7 +4000,10 @@
         this.root.add(floor);
       }
 
-      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(room.width, room.depth), new THREE.MeshStandardMaterial({ color: 0xb8c0c7, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide }));
+      const ceilingMat=wallMat.clone();ceilingMat.map=wallMat.map.clone();
+      ceilingMat.map.repeat.set(wallMat.map.repeat.x,Math.max(3,room.depth/1.15));
+      ceilingMat.map.needsUpdate=true;
+      const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(room.width, room.depth), ceilingMat);
       ceiling.rotation.x = Math.PI / 2;
       ceiling.position.y = room.height;
       this.root.add(ceiling);
@@ -8010,7 +8013,7 @@
       if(this.roomSpillDirty && this.roomSpillCanvas){
         this.roomSpillDirty=false;
         const ctx=this.roomSpillCanvas.getContext('2d'),n=this.roomSpillCanvas.width,{width,depth}=this.room;
-        ctx.clearRect(0,0,n,n);ctx.save();ctx.globalCompositeOperation='lighter';
+        ctx.clearRect(0,0,n,n*8);ctx.save();ctx.globalCompositeOperation='lighter';
         this.root.updateMatrixWorld(true);
         const point=new this.THREE.Vector3();
         for(const {parent,light,id} of this.fixtureLightRequests||[]){
@@ -8018,11 +8021,15 @@
           if(light.parent||!setting.enabled||!setting.brightness)continue;
           parent.localToWorld(point.copy(light.position));
           const x=(.5+point.x/width)*n,y=(.5-point.z/depth)*n;
-          const radius=n*Math.min(light.distance*.7,4)/width;
+          const reach=Math.min(light.distance*.55,2.4);
+          for(let slice=0;slice<8;slice++){
+          const dy=Math.abs(slice*this.room.height/7-point.y),radius=n*Math.sqrt(Math.max(0,reach*reach-dy*dy))/width;
           if(!(radius>0))continue;
+          ctx.save();ctx.translate(0,(7-slice)*n);ctx.beginPath();ctx.rect(0,0,n,n);ctx.clip();
           const g=ctx.createRadialGradient(x,y,0,x,y,radius);
           g.addColorStop(0,'#'+light.color.getHexString());g.addColorStop(1,'transparent');
-          ctx.fillStyle=g;ctx.globalAlpha=Math.min(.8,setting.brightness*.55);ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
+          ctx.fillStyle=g;ctx.globalAlpha=Math.min(.8,setting.brightness*.55)*(1-dy/reach);ctx.fillRect(x-radius,y-radius,2*radius,2*radius);ctx.restore();
+          }
         }
         ctx.restore();this.roomSpillTexture.needsUpdate=true;
         this.root.traverse(node=>{
@@ -8032,8 +8039,9 @@
           node.userData.roomSpillBound=true;
           mat.onBeforeCompile=shader=>{
             shader.uniforms.roomSpill={value:this.roomSpillTexture};shader.uniforms.roomExtent={value:new this.THREE.Vector2(width,depth)};
-            shader.vertexShader='varying vec2 spillXZ;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvec4 sp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nsp=instanceMatrix*sp;\n#endif\nspillXZ=(modelMatrix*sp).xz;');
-            shader.fragmentShader='uniform sampler2D roomSpill; uniform vec2 roomExtent; varying vec2 spillXZ;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=texture2D(roomSpill,vec2(.5)+spillXZ/roomExtent).rgb*diffuseColor.rgb;\n#include <opaque_fragment>');
+            shader.uniforms.roomHeight={value:this.room.height};
+            shader.vertexShader='varying vec3 spillPos;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvec4 sp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nsp=instanceMatrix*sp;\n#endif\nspillPos=(modelMatrix*sp).xyz;');
+            shader.fragmentShader='uniform sampler2D roomSpill; uniform vec2 roomExtent; uniform float roomHeight; varying vec3 spillPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','vec2 su=clamp(.5+spillPos.xz/roomExtent,.0053,.9947);float h=clamp(spillPos.y/roomHeight,0.,1.)*7.;outgoingLight+=mix(texture2D(roomSpill,vec2(su.x,(su.y+floor(h))/8.)).rgb,texture2D(roomSpill,vec2(su.x,(su.y+ceil(h))/8.)).rgb,fract(h))*diffuseColor.rgb;\n#include <opaque_fragment>');
           };mat.needsUpdate=true;
         });
       }
