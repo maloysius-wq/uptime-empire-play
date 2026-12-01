@@ -746,6 +746,7 @@
         this.retainedOfficeResources().forEach(resource => resource.dispose());
         this.overheadLight?.shadow.dispose();
       }
+      this.roomSpillTexture?.dispose();
       if (this.renderer) this.renderer.dispose();
     }
 
@@ -2040,7 +2041,8 @@
       return false;
     }
 
-    setScene({ tier = 0, decorations = [], suiteName = '', wallFinish = 'default', floorFinish = 'default', deskFinish = 'default', chairFinish = 'default', deskFrame = 'default', graphicsQuality = 'performance', placements = null, floorBotProfile = null, soundEnabled = true, officeLightSettings = null, radioProfile = null }) {
+    setScene({ tier = 0, decorations = [], suiteName = '', wallFinish = 'default', floorFinish = 'default', deskFinish = 'default', chairFinish = 'default', deskFrame = 'default', graphicsQuality = 'performance', placements = null, floorBotProfile = null, soundEnabled = true, officeLightSettings = null, radioProfile = null, ceilingKit = null }) {
+      this.state.ceilingKit=ceilingKit;
       this.state.tier = tier;
       this.state.decorations = Array.isArray(decorations) ? decorations.filter(Boolean) : [];
       this.state.suiteName = suiteName || this.state.suiteName;
@@ -2081,6 +2083,7 @@
         tier: this.state.tier,
         decorations: this.state.decorations,
         suiteName: this.state.suiteName,
+        ceilingInstalled: !!ceilingKit?.owned,
         wallFinish: this.state.wallFinish,
         floorFinish: this.state.floorFinish,
         deskFinish: this.state.deskFinish,
@@ -3968,6 +3971,13 @@
         this.overheadLight.shadow.camera.updateProjectionMatrix();
       }
 
+      // When the dynamic-light budget is full, bake the remaining fixtures into a
+      // small room-space light field. One texture lookup regardless of lamp count.
+      this.roomSpillCanvas ||= makeCanvas(96,96);
+      this.roomSpillTexture ||= new THREE.CanvasTexture(this.roomSpillCanvas);
+      this.roomSpillTexture.generateMipmaps=false;
+      this.roomSpillTexture.minFilter=THREE.LinearFilter;
+      this.roomSpillDirty=true;
       const wallMat = new THREE.MeshStandardMaterial({ map: this.makeWallTexture(this.state.wallFinish), roughness: 0.98, metalness: 0.02, side: THREE.DoubleSide });
       wallMat.map.wrapS = wallMat.map.wrapT = this.state.wallFinish === 'circuit-board' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
       wallMat.map.repeat.set(Math.max(4, room.width / 1.25), Math.max(3, room.height / 1.15));
@@ -3994,6 +4004,22 @@
       ceiling.rotation.x = Math.PI / 2;
       ceiling.position.y = room.height;
       this.root.add(ceiling);
+      this.ceilingRails=null;
+      if(this.state.ceilingKit?.owned){
+        const group=new THREE.Group(),w=room.width-.08,d=room.depth-.08, materials=[];
+        // One extrusion per wall; UV length and phase follow the perimeter clockwise.
+        let distance=0;
+        for(const [length,x,z,angle] of [[w,0,-d/2,0],[d,w/2,0,-Math.PI/2],[w,0,d/2,Math.PI],[d,-w/2,0,Math.PI/2]]){
+          const material=new THREE.ShaderMaterial({uniforms:{t:{value:0},mode:{value:0},tint:{value:new THREE.Color()},offset:{value:distance/(2*w+2*d)},span:{value:length/(2*w+2*d)}},
+            vertexShader:'varying float s; uniform float span,offset; void main(){s=offset+span*uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+            fragmentShader:'varying float s;uniform float t,mode;uniform vec3 tint;void main(){vec3 c=tint;float v=1.;if(mode==1.)v=.65+.35*sin(t*1.6);if(mode==2.)v=.6+.4*cos(6.283185*(s*3.-t*.28));if(mode==3.)c=mix(tint,.5+.5*cos(6.283185*(s-t*.08+vec3(0.,.33,.67))),.75);gl_FragColor=vec4(c*v,1.);\n#include <colorspace_fragment>\n}'});
+          const rail=new THREE.Mesh(new THREE.BoxGeometry(length,.055,.045),material);
+          rail.rotation.y=angle;rail.position.set(x,room.height-.085,z);group.add(rail);materials.push(material);distance+=length;
+        }
+        const spill=new THREE.PointLight(0xffffff,2.4,Math.max(w,d)*1.5,1);
+        spill.position.set(0,room.height-.28,0);group.add(spill);this.root.add(group);
+        this.ceilingRails={group,materials,spill};
+      }
 
       const backWall = new THREE.Mesh(new THREE.PlaneGeometry(room.width, room.height), wallMat.clone());
       backWall.position.set(0, room.height / 2, -room.depth / 2);
@@ -5261,6 +5287,7 @@
     }
 
     rebalanceFixtureLights() {
+      this.roomSpillDirty=true;
       const effective = this.graphicsProfile?.effective || 'performance';
       const budget = effective === 'quality' ? 12 : effective === 'balanced' ? 8 : 5;
       let count = 0;
@@ -5656,11 +5683,11 @@
         addCylinder(0.28, 0.32, 0.055, 0x1f2b35, 0, 0.028);
         addSupport([0, 0.050, 0], [0, 1.78, 0], 0.043, 0x4d5c65, { metalness: 0.42, roughness: 0.36 });
         addTaperedSupport([0, 1.70, 0], [0, 1.91, 0], 0.20, 0.38, 0x30414c, { emissive: 0xff9f51, emissiveIntensity: 0.18 });
-        addGlow(0.24, 0.032, 0.24, 0, 1.92, 0, 0xffcb82);
+        addJoint(.125,0,1.90,0,0xffcb82,{emissive:0xffcb82,emissiveIntensity:1.2});
         addSupport([0, 0.92, 0], [0.36, 1.28, 0], 0.032, 0x4d5c65, { metalness: 0.42, roughness: 0.36 });
         addJoint(0.060, 0.36, 1.28, 0, 0x657681);
         addTaperedSupport([0.36, 1.28, 0], [0.53, 1.21, 0], 0.095, 0.060, 0x344552, { emissive: 0xffb363, emissiveIntensity: 0.20 });
-        addGlow(0.12, 0.020, 0.12, 0.53, 1.18, 0, 0xffce88);
+        addJoint(.072,.53,1.20,0,0xffce88,{emissive:0xffce88,emissiveIntensity:1.2});
         addFixtureLight(0xffcc8b, 1.18, 3.5, 0, 1.72);
       } else if (id === 'halo-orb') {
         addCylinder(0.25, 0.31, 0.060, 0x1a2632, 0, 0.030);
@@ -5679,7 +5706,7 @@
         addSupport([0, 0.68, 0], [0.38, 1.24, 0], 0.043, 0x4a5966, { metalness: 0.44, roughness: 0.34 });
         addJoint(0.072, 0.38, 1.24, 0, 0x6a7c88);
         addTaperedSupport([0.38, 1.24, 0], [0.64, 1.34, 0], 0.13, 0.075, 0x2b3945, { emissive: 0x7046d9, emissiveIntensity: 0.26 });
-        addGlow(0.16, 0.022, 0.16, 0.64, 1.31, 0, 0xb69bff);
+        addJoint(.078,.64,1.34,0,0xb69bff,{emissive:0xb69bff,emissiveIntensity:1.2});
         addFixtureLight(0xa783ff, 1.10, 3.3, 0.62, 1.30);
       } else if (id === 'ambient-pylon') {
         addCylinder(0.20, 0.24, 0.060, 0x172531, 0, 0.030);
@@ -5697,13 +5724,13 @@
         addSupport([0, 0.20, 0], [0.20, 0.45, 0], 0.030, 0x526773, { metalness: 0.38, roughness: 0.36 });
         addJoint(0.045, 0.20, 0.45, 0, 0x657884);
         addTaperedSupport([0.20, 0.45, 0], [0.36, 0.40, 0], 0.11, 0.060, 0x283b49, { emissive: 0xffad5c, emissiveIntensity: 0.20 });
-        addGlow(0.11, 0.016, 0.10, 0.36, 0.38, 0, 0xffd39a);
+        addJoint(.060,.36,.40,0,0xffd39a,{emissive:0xffd39a,emissiveIntensity:1.2});
         addFixtureLight(0xffcb8a, 0.55, 1.6, 0.35, 0.39);
       } else if (id === 'focus-light-bar') {
-        addBox(0.32, 0.060, 0.16, 0x243542, 0, 0.030);
+        addBox(0.66, 0.060, 0.16, 0x243542, 0, 0.030);
         [-0.28, 0.28].forEach(x => addBox(0.040, 0.27, 0.050, 0x3e5361, x, 0.165, 0, { metalness: 0.32, roughness: 0.38 }));
         addBox(0.80, 0.065, 0.080, 0x263946, 0, 0.32, 0, { emissive: 0x74ddff, emissiveIntensity: 0.32 });
-        addGlow(0.70, 0.016, 0.026, 0, 0.282, -0.054, 0xc3f4ff);
+        addGlow(0.70, 0.016, 0.048, 0, 0.285, 0, 0xc3f4ff);
         addFixtureLight(0xaeeeff, 0.46, 1.5, 0, 0.29, -0.05);
       } else if (id === 'desk-mat') {
         addBox(spec.w, 0.010, spec.d, spec.color, 0, 0.005);
@@ -6289,7 +6316,25 @@
       });
     }
 
+    makeCatalogTexture(id) {
+      const spec=window.UptimeEmpireData.finishMaterials?.[id];if(!spec)return null;
+      const {pattern,base,line}=spec,canvas=makeCanvas(256,256),c=canvas.getContext('2d');
+      c.fillStyle=base;c.fillRect(0,0,256,256);c.fillStyle=c.strokeStyle=line;
+      for(let y=-32;y<256;y+=32)for(let x=-32;x<256;x+=32){
+        const odd=((x+y)/32)%2!==0;
+        if(pattern==='brick'){c.fillRect(x,y,32,2);c.fillRect(x+(y%64?16:0),y,2,32)}
+        if(pattern==='weave')for(let k=2;k<32;k+=5){if(odd)c.fillRect(x+k,y,2,31);else c.fillRect(x,y+k,31,2)}
+        if(pattern==='check'&&odd)c.fillRect(x,y,32,32);
+        if(pattern==='slats'){c.fillRect(x,y,7,32);c.fillRect(x+9,y,1,32)}
+        if(pattern==='stud'){c.beginPath();c.arc(x+16,y+16,7,0,Math.PI*2);c.fill()}
+        if(pattern==='diamond'){c.beginPath();c.moveTo(x+16,y);c.lineTo(x+32,y+16);c.lineTo(x+16,y+32);c.lineTo(x,y+16);c.closePath();c.stroke()}
+      }
+      if(pattern==='chips'){let seed=17;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);for(let n=0;n<1600;n++){const x=rand()*256,y=rand()*256,r=1+rand()*3;for(const dx of [0,-256])for(const dy of [0,-256]){c.beginPath();c.moveTo(x+dx,y+dy);c.lineTo(x+dx+r,y+dy+1);c.lineTo(x+dx+1,y+dy+r);c.fill()}}}
+      const t=new this.THREE.CanvasTexture(canvas);t.colorSpace=this.THREE.SRGBColorSpace;t.wrapS=t.wrapT=this.THREE.RepeatWrapping;return t;
+    }
+
     makeWallTexture(id) {
+      const catalog=this.makeCatalogTexture(id);if(catalog)return catalog;
       const THREE = this.THREE;
       if (id === 'circuit-board') {
         const cacheKey = 'wall-finish-circuit-board';
@@ -6460,6 +6505,7 @@
     }
 
     makeFloorTexture(id) {
+      const catalog=this.makeCatalogTexture(id);if(catalog)return catalog;
       const THREE = this.THREE;
       const canvas = makeCanvas(512, 512);
       const ctx = canvas.getContext('2d');
@@ -7961,6 +8007,43 @@
       this.lastRenderAt = time;
       this.update(dt);
       this.animateScene(time / 1000);
+      if(this.roomSpillDirty && this.roomSpillCanvas){
+        this.roomSpillDirty=false;
+        const ctx=this.roomSpillCanvas.getContext('2d'),n=this.roomSpillCanvas.width,{width,depth}=this.room;
+        ctx.clearRect(0,0,n,n);ctx.save();ctx.globalCompositeOperation='lighter';
+        this.root.updateMatrixWorld(true);
+        const point=new this.THREE.Vector3();
+        for(const {parent,light,id} of this.fixtureLightRequests||[]){
+          const setting=this.getFixtureLightSetting(id);
+          if(light.parent||!setting.enabled||!setting.brightness)continue;
+          parent.localToWorld(point.copy(light.position));
+          const x=(.5+point.x/width)*n,y=(.5-point.z/depth)*n;
+          const radius=n*Math.min(light.distance*.7,4)/width;
+          if(!(radius>0))continue;
+          const g=ctx.createRadialGradient(x,y,0,x,y,radius);
+          g.addColorStop(0,'#'+light.color.getHexString());g.addColorStop(1,'transparent');
+          ctx.fillStyle=g;ctx.globalAlpha=Math.min(.8,setting.brightness*.55);ctx.fillRect(x-radius,y-radius,2*radius,2*radius);
+        }
+        ctx.restore();this.roomSpillTexture.needsUpdate=true;
+        this.root.traverse(node=>{
+          if(!node.isMesh||node.userData.roomSpillBound)return;
+          const mat=node.material;
+          if(!mat?.isMeshStandardMaterial || !(mat.map?.wrapS===this.THREE.RepeatWrapping || mat.map?.wrapS===this.THREE.MirroredRepeatWrapping || node.isInstancedMesh))return;
+          node.userData.roomSpillBound=true;
+          mat.onBeforeCompile=shader=>{
+            shader.uniforms.roomSpill={value:this.roomSpillTexture};shader.uniforms.roomExtent={value:new this.THREE.Vector2(width,depth)};
+            shader.vertexShader='varying vec2 spillXZ;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvec4 sp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nsp=instanceMatrix*sp;\n#endif\nspillXZ=(modelMatrix*sp).xz;');
+            shader.fragmentShader='uniform sampler2D roomSpill; uniform vec2 roomExtent; varying vec2 spillXZ;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=texture2D(roomSpill,vec2(.5)+spillXZ/roomExtent).rgb*diffuseColor.rgb;\n#include <opaque_fragment>');
+          };mat.needsUpdate=true;
+        });
+      }
+      if(this.ceilingRails){
+        const {group,materials,spill}=this.ceilingRails,kit=this.state.ceilingKit;
+        group.visible=kit?.pattern!=='Off';
+        if(group.visible&&kit){const t=performance.now()/1000,mode=['Steady','Breathe','Wave','Spectrum'].indexOf(kit.pattern);
+          for(const m of materials){m.uniforms.t.value=t;m.uniforms.mode.value=mode;m.uniforms.tint.value.set(kit.color)}
+          spill.color.set(kit.color);spill.intensity=mode===1?1.8+.6*Math.sin(t*1.6):2.4}
+      }
       this.renderer.render(this.scene, this.camera);
       this.recordRenderCost(performance.now() - startedAt);
       requestAnimationFrame(this._boundLoop);

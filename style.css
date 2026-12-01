@@ -9728,3 +9728,14 @@ body.world-utility-open #officePhone .phone-home{display:none}
 #officePhone #shopList .tag{padding:0;border:0;background:none;color:#bde3d7}
 #officePhone .settings-card{padding:0;background:none!important;border:0!important}
 #officePhone [data-deck-panel][hidden]{display:none!important}
+#officePhone[open]{width:min(422px,94vw)}
+#officePhone .world-utility-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#officePhone #worldUtilityTitle{font-size:19px}
+#counterTools{grid-column:1/-1;display:none}
+.world-utility-card:has(#world-utility-shop.active) #counterTools{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#counterTools .counter-filter{min-width:0;flex-wrap:nowrap;font-size:12px}
+#counterTools select{min-width:0;width:min(112px,25vw)}
+#counterTools button{white-space:nowrap}
+#ceilingKit{padding:10px 0 16px;border-bottom:1px solid #64827b}
+#ceilingControls:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#officePhone #worldQuickActions{flex-wrap:wrap}

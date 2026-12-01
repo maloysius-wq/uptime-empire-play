@@ -320,6 +320,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       founderMemories: {},
       arcadeRecords: mergeArcadeRecords(),
       officeLightSettings: {},
+      ceilingKit: {owned:false,color:'#72ddff',pattern:'Steady'},
       radioProfile: { enabled: true, station: 'shuffle', volume: 0.058 },
       missionSlots: 1,
       activeMissions: [],
@@ -383,6 +384,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
     merged.prestigeMissionBaseline = Math.max(0, Number(loaded.prestigeMissionBaseline ?? loaded.stats?.missionsCompleted ?? 0) || 0);
     merged.debtPaid = Math.max(0, Math.min(DATA.campaignGoalDefs.find(goal => goal.id === 'debt-free').costCredits, Number(loaded.debtPaid) || 0));
     merged.officeLightSettings = {};
+    merged.ceilingKit = {owned:loaded.ceilingKit?.owned===true,color:/^#[0-9a-f]{6}$/i.test(loaded.ceilingKit?.color)?loaded.ceilingKit.color:'#72ddff',pattern:['Steady','Breathe','Wave','Spectrum','Off'].includes(loaded.ceilingKit?.pattern)?loaded.ceilingKit.pattern:'Steady'};
     const radio = loaded.radioProfile || {};
     const radioTracks = window.UPTIME_BACKGROUND_MUSIC_TRACKS || [];
     merged.radioProfile = {
@@ -1616,6 +1618,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
         equippedDecorations: deepClone(this.state.equippedDecorations),
         cosmeticPlacements: deepClone(this.state.cosmeticPlacements),
         officeLightSettings: deepClone(this.state.officeLightSettings),
+        ceilingKit: deepClone(this.state.ceilingKit),
         radioProfile: deepClone(this.state.radioProfile),
         debtPaid: this.state.debtPaid,
         founderMemories: this.state.founderMemories,
@@ -1651,6 +1654,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       this.state.equippedDecorations = preserved.equippedDecorations;
       this.state.cosmeticPlacements = preserved.cosmeticPlacements;
       this.state.officeLightSettings = preserved.officeLightSettings;
+      this.state.ceilingKit = preserved.ceilingKit;
       this.state.radioProfile = preserved.radioProfile;
       this.state.debtPaid = preserved.debtPaid;
       this.state.founderMemories = preserved.founderMemories;

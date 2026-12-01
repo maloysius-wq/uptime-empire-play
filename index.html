@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=430e0da6f95f" />
+  <link rel="stylesheet" href="style.css?v=1852ca03c76e" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -474,6 +474,7 @@
           <p class="muted" id="worldUtilitySubtitle">Open-world tools, no desk terminal required.</p>
         </div>
         <button class="soft-btn" id="worldUtilityCloseBtn" type="button">Close</button>
+        <div id="counterTools"><label class="counter-filter">Department <select id="counterDepartment"></select></label><button class="buy-btn can-afford" id="shopMoveModeBtn" type="button">Move Mode</button></div>
       </div>
       <div class="world-utility-body">
         <section class="world-utility-section active" id="world-utility-shop">
@@ -483,14 +484,10 @@
               <p class="muted">Pure vanity. Zero power. Maximum office nonsense.</p>
             </div>
           </div>
-          <label class="counter-filter">Department <select id="counterDepartment"></select></label>
-          <div class="shop-move-mode-bar cardless" id="shopMoveModeBar">
-            <div>
-              <strong>Arrange the office directly</strong>
-              <p class="muted">Click Move Mode, then grab placed decor in the room instead of hunting through shop cards.</p>
-            </div>
-            <button class="buy-btn can-afford" id="shopMoveModeBtn" type="button">Move Mode</button>
-          </div>
+          <section id="ceilingKit" hidden><h3>Ceiling perimeter lights</h3><p>Continuous LED rails fitted to all four ceiling edges.</p>
+            <button id="buyCeilingKit" class="buy-btn">Install · 25M CC</button>
+            <div id="ceilingControls" hidden><label>Color <input type="color" id="ceilingColor"></label><label>Pattern <select id="ceilingPattern"><option>Steady</option><option>Breathe</option><option>Wave</option><option>Spectrum</option><option>Off</option></select></label></div>
+          </section>
           <div class="subtabs cardless" id="shopTabs">
             <button class="subtab active" data-shop-view="office">Office</button>
             <button class="subtab" data-shop-view="wall">Wall</button>
@@ -591,9 +588,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="fx-layer" id="fxLayer"></div>
 
-  <script src="data.js?v=bda44933c26b"></script>
+  <script src="data.js?v=bb739a45829b"></script>
   <script src="save.js?v=dd1418f3a0bd"></script>
-  <script src="game.js?v=3d002994a058"></script>
+  <script src="game.js?v=5de1e0810121"></script>
   <script src="assets/arcade_model_data.js?v=668dab13ec6d"></script>
   <template id="officeDeferredScripts">
     <script src="assets/server_ambience_audio_data.js?v=c193b8f881c5"></script>
@@ -611,7 +608,7 @@
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=de3c6b70f668"></script>
+  <script src="office3d.js?v=9999d6dcff50"></script>
   <script>
     (() => {
       // Save migration and the radio menu need station metadata before audio is requested.
@@ -667,7 +664,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=ae1dc3f11b5f"></script>
+  <script src="ui.js?v=24a2cd4b5e8a"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

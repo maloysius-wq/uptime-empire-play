@@ -5030,6 +5030,12 @@ window.UptimeEmpireData.contractContactDefs = {
   'weekly-operator': { client: 'Priya Shah', org: 'Network Command' }
 };
 
+window.UptimeEmpireData.finishMaterials = {};
+for(const [category,rows] of Object.entries({"floorFinish":["Terrazzo Pearl,chips,c8c4ac,746d60","Basalt Aggregate,chips,383d44,68747c","Terracotta Brick,brick,a15d46,653d34","Glacier Pavers,brick,889fa9,536c76","Birch Parquet,weave,ad895e,dbba86","Walnut Parquet,weave,6c4534,94674d","Carbon Weave,weave,303844,455563","Woven Moss,weave,63715b,83916d","Porcelain Check,check,e0dcc9,6a7872","Cherry Check,check,ba8278,73484b","Copper Inlay,diamond,344442,ab815c","Indigo Mosaic,diamond,334667,a6b9c6"],"wallFinish":["Linen Plaster,chips,d4c8b4,b0a591","Cinder Speckle,chips,525557,787e7c","Loft Brick,brick,9a6051,624940","Chalk Subway,brick,d7dace,88958e","Cedar Slats,slats,926547,513c32","Carbon Flutes,slats,45525c,252e36","Fern Textile,weave,627767,8ca28e","Plum Textile,weave,7e657a,a08b98","Honey Baffle,stud,ac8251,695437","Ocean Baffle,stud,3a6872,25474e","Deco Brass,diamond,354448,bb9d68","Blush Lattice,diamond,a87979,e2bf9e"]})) rows.forEach((row,i)=>{
+  const [name,pattern,base,line]=row.split(','),id=name.toLowerCase().replaceAll(' ','-');
+  window.UptimeEmpireData.finishMaterials[id]={pattern,base:'#'+base,line:'#'+line};
+  window.UptimeEmpireData.cosmetics[category].push({id,name,icon:'::',desc:name+' architectural finish.',cost:220000+i*175000});
+});
 window.UptimeEmpireData.managerArrivalLines = {
   home: 'I labeled the power strip. This counts as governance now.',
   refurb: 'The refurbished nodes are old, not fragile. Mostly.',

@@ -42,10 +42,19 @@ try {
       for (const category of ['floorFinish','wallFinish']) {
         await page.selectOption('#counterDepartment',category);
         const imgs=page.locator('#shopList img');
+        assert.equal(await imgs.count(),20);
         assert.equal(await imgs.count(),await page.evaluate(c=>UptimeEmpireData.cosmetics[c].length,category));
         await imgs.evaluateAll(images=>Promise.all(images.map(img=>{img.loading='eager';return img.decode()})));
       }
       await page.selectOption('#counterDepartment','lighting');
+      assert(await page.locator('#buyCeilingKit').isDisabled());
+      await page.evaluate(()=>{UptimeEmpire.state.credits=30000000;UptimeEmpire.renderAll()});
+      await page.locator('#buyCeilingKit').click();
+      await page.locator('#ceilingColor').fill('#ff8811');
+      for(const pattern of ['Breathe','Spectrum','Off','Wave']) await page.selectOption('#ceilingPattern',pattern);
+      assert(await page.evaluate(()=>UptimeEmpire.state.ceilingKit.owned&&UptimeEmpireUI.office3D.ceilingRails.materials.length===4));
+      await page.locator('.world-utility-card').evaluate(e=>e.scrollTop=e.scrollHeight);
+      assert(await page.locator('#counterTools').evaluate(e=>{const r=e.getBoundingClientRect(),box=e.closest('.world-utility-card').getBoundingClientRect();return r.top>=box.top-2&&r.bottom<box.bottom}));
       await page.locator('#shopList .counter-inspect summary').first().click();
       assert(await page.locator('#shopList .counter-inspect[open]').count());
     } else if (name === 'Suite') {
@@ -73,6 +82,9 @@ try {
   await page.locator('#officePhone').waitFor({state:'hidden'});
   assert(await page.evaluate(() => !!UptimeEmpireUI.office3D.moveMode), 'phone shop hands control to room editor');
   await page.goto('http://127.0.0.1:' + server.address().port + '/?qa=arcade-quarter');
+  await page.waitForFunction(()=>window.UptimeEmpire?.state.ceilingKit?.owned);
+  assert.equal(await page.evaluate(()=>UptimeEmpire.state.ceilingKit.pattern),'Wave');
+  assert.equal(await page.evaluate(()=>UptimeEmpire.state.ceilingKit.color),'#ff8811');
   await page.waitForFunction(() => window.__UPTIME_VISUAL_QA__?.status === 'ready', null, {timeout:90000});
   const missing = await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel','pendantLightModel','lavaLampModel','aestheticFloorTileModel','sciFiFloorTileModel'].filter(name=>!UptimeEmpireUI.office3D[name]?.loaded));
   assert.deepEqual(missing,[],'uploaded model load failures');

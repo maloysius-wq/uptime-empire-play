@@ -608,6 +608,9 @@ const WORKSPACE_SECTION_DEFS = {
       });
 
       const department = document.getElementById('counterDepartment');
+      const kitBuy=document.getElementById('buyCeilingKit'),kitColor=document.getElementById('ceilingColor'),kitPattern=document.getElementById('ceilingPattern');
+      kitBuy.onclick=()=>{const s=this.app.state;if(s.ceilingKit.owned||s.credits<25000000)return;s.credits-=25000000;s.ceilingKit.owned=true;this.app.save(false);this.app.renderAll()};
+      kitColor.onchange=kitPattern.onchange=()=>{const kit=this.app.state.ceilingKit;if(!kit.owned)return;kit.color=kitColor.value;kit.pattern=kitPattern.value;this.app.save(false);this.app.renderAll()};
       for (const button of this.els.shopTabs.querySelectorAll('[data-shop-view]')) department.add(new Option(button.textContent,button.dataset.shopView));
       department.onchange = () => this.els.shopTabs.querySelector(`[data-shop-view="${department.value}"]`).click();
       document.getElementById('deckTabs').onclick = event => {
@@ -5480,6 +5483,7 @@ const WORKSPACE_SECTION_DEFS = {
           },
           floorBotProfile: this.app.state.floorBotProfile,
           officeLightSettings: this.app.state.officeLightSettings,
+          ceilingKit: this.app.state.ceilingKit,
           radioProfile: this.app.state.radioProfile,
           soundEnabled: this.app.state.soundEnabled
         });
@@ -5894,6 +5898,13 @@ const WORKSPACE_SECTION_DEFS = {
       if (category !== this.app.state.currentShopView) this.app.state.currentShopView = category;
       const filter = document.getElementById('counterDepartment');
       if (filter) filter.value = category;
+      const kit=this.app.state.ceilingKit,kitCard=document.getElementById('ceilingKit');
+      if(kitCard && kit){
+        kitCard.hidden=category!=='lighting';
+        const buy=document.getElementById('buyCeilingKit');buy.hidden=kit.owned;buy.disabled=kit.owned||this.app.state.credits<25000000;
+        document.getElementById('ceilingControls').hidden=!kit.owned;
+        document.getElementById('ceilingColor').value=kit.color;document.getElementById('ceilingPattern').value=kit.pattern;
+      }
       const currentSuite = this.app.getOfficeSuiteDef();
       const nextSuite = this.app.state.officeTier < DATA.officeSuiteDefs.length - 1 ? this.app.getOfficeSuiteDef(this.app.state.officeTier + 1) : null;
       this.els.suiteUpgradeCard.innerHTML = nextSuite ? `
