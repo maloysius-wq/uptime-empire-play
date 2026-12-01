@@ -411,40 +411,18 @@
         if (this.destroyed) return;
         this.THREE = THREE;
         this.initThree();
+        await this.preloadAssets();
+        if (this.destroyed) return;
         this.loaded = true;
         this.rebuildScene();
         this.resize();
         requestAnimationFrame(this._boundLoop);
-        this.deferAssetPreload();
       } catch (error) {
         console.error(error);
         this.setHint('3D suite failed to load.');
+        const status=document.getElementById('officeBootStatus');
+        if(status)status.textContent='Office could not load. Reload to try again.';
       }
-    }
-
-    deferAssetPreload() {
-      const start = () => {
-        this.preloadAssets().then(() => {
-          if (this.destroyed) return;
-          this.rebuildScene();
-          this.resize();
-        }).catch(error => console.warn('Optional office assets could not finish loading.', error));
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(start, { timeout: 1200 });
-      } else {
-        window.setTimeout(start, 260);
-      }
-    }
-
-    yieldForAssetWork() {
-      return new Promise(resolve => {
-        if (typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(() => resolve(), { timeout: 900 });
-        } else {
-          window.setTimeout(resolve, 32);
-        }
-      });
     }
 
     bindEvents() {
@@ -2252,10 +2230,9 @@
       ];
       for (const load of loaders) {
         if (this.destroyed) return;
-        await load();
-        await this.yieldForAssetWork();
+        try { await load(); } catch(error) { console.warn('Office model unavailable; using its fallback.',error); }
+        await new Promise(resolve=>setTimeout(resolve,0));
       }
-      this.assetsReady = true;
     }
 
     async loadEmbeddedFloorTileModel(modelState, data, warningLabel = 'Uploaded floor tile') {
@@ -8053,6 +8030,11 @@
           spill.color.set(kit.color);spill.intensity=mode===1?1.8+.6*Math.sin(t*1.6):2.4}
       }
       this.renderer.render(this.scene, this.camera);
+      if(!this.assetsReady){
+        this.assetsReady=true;
+        const status=document.getElementById('officeBootStatus');
+        if(status)status.hidden=true;
+      }
       this.recordRenderCost(performance.now() - startedAt);
       requestAnimationFrame(this._boundLoop);
     }

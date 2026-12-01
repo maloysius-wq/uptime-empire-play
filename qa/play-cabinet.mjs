@@ -27,7 +27,9 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.text().includes('Arcade screen renderer failed')) errors.push(msg.text()); });
   await page.goto('http://127.0.0.1:' + server.address().port + '/');
-  await page.waitForFunction(() => window.UptimeEmpireUI?.office3D?.deskMonitorModel?.loaded);
+  await page.waitForFunction(() => window.UptimeEmpireUI?.office3D?.assetsReady,null,{timeout:90000});
+  assert(await page.locator('#officeBootStatus').isHidden());
+  assert(await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel'].every(id=>UptimeEmpireUI.office3D[id]?.loaded)), 'walking screenshot uses imported office models');
   assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
