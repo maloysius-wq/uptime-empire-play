@@ -14,11 +14,28 @@
 .broadcast{--bg:#181e28;--fg:#faf5ef;--accent:#ffb9ab;--muted:#d1d6e0}.broadcast .hud{padding:0 0 9px;border-bottom:3px solid var(--accent)}.broadcast .brand{background:#8c3935;padding:5px 10px;color:white}.broadcast .money,.broadcast .rate,.broadcast .facts,.broadcast .alert{margin-left:10px;margin-right:10px}.broadcast .money{font:800 28px system-ui}.broadcast .use{border-width:0 0 4px}.broadcast .tools button{transform:skew(-7deg)}
 .whisper{--bg:#16221de8;--fg:#fffdf0;--accent:#b9f0c8;--muted:#e0eee1}.whisper .hud{background:transparent;width:auto;text-shadow:0 1px 4px #000,0 0 10px #000}.whisper .money{font:500 26px Georgia,serif}.whisper .facts{border:0;padding:0;gap:10px}.whisper .facts span{display:inline}.whisper .facts b{margin-left:5px}.whisper .tools button,.whisper .use{border:0;border-radius:30px}.scene.minimal .facts,.scene.minimal .rate,.scene.minimal .brand{display:none}.scene.minimal .hud{width:auto;aspect-ratio:auto;border-radius:5px;clip-path:none;padding:8px 12px}.scene.minimal .money{margin:0}
 @media(max-width:620px){header b{width:100%}.scene{height:calc(100svh - 105px)}.hud{inset:12px auto auto 12px;width:193px}.tools{right:10px;top:12px;gap:3px}.tools button{width:33px;height:35px}.ticker .hud{max-width:calc(100% - 94px);gap:5px}.dial .hud{width:163px}.drawer{top:55px}.studio-note{font-size:10px}.spine .drawer{right:47px}}
+@font-face{font-family:Silkscreen;src:url("Silkscreen-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+.visor[data-type="pixel"] :is(.brand,.money,.money small,.facts b,.use kbd,.drawer h2){
+  font-family:Silkscreen,ui-monospace,monospace;font-weight:400;letter-spacing:0;font-synthesis:none
+}
+.visor[data-type="pixel"] .money{font-size:32px;line-height:1.25}
+.visor[data-type="pixel"] .money small,.visor[data-type="pixel"] .brand{font-size:12px}
+.visor[data-type="pixel"] .facts b{font-size:20px;color:var(--accent)}
+.visor[data-type="pixel"] .facts span{font:13px/1.4 system-ui,sans-serif}
+.visor[data-type="pixel"] .alert{padding-right:14%}
+.visor[data-type="pixel"]:not(.minimal) .facts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+body:not(:has(.scene.visor)) #typeface{display:none}
 </style>
 <header><b>Walking HUD studio</b><button id="prev" aria-label="Previous concept">&#8592;</button><select id="pick" aria-label="HUD design"></select><button id="next" aria-label="Next concept">&#8594;</button><select id="state" aria-label="Room situation"><option value="desk">At the desk</option><option value="walk">Walking</option><option value="incident">NOC incident</option></select></header>
 <main class="scene"><section class="hud" aria-label="Office status"><div class="brand"></div><div class="money"><span id="cc">420</span> <small>CC</small></div><div class="rate">+12 CC/s auto</div><div class="facts"><span>Free capacity <b>18</b></span><span>Teams ready <b>2</b></span></div><p class="alert"></p></section>
 <nav class="tools" aria-label="Office shortcuts"><button title="Shop" aria-label="Shop" data-panel="shop"><svg viewBox="0 0 24 24"><path d="M3 10l2-6h14l2 6m-18 0q2 4 5 0 2 4 5 0 2 4 5 0 2 3 3 0M5 12v8h14v-8M9 20v-6h5v6"/></svg></button><button title="Settings" aria-label="Settings" data-panel="settings"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button></nav><span class="cross"></span><button class="use"><kbd>E</kbd><span></span></button><section class="drawer" aria-label="Preview interaction" hidden><button class="close" aria-label="Close">&#215;</button><h2></h2><div id="actions"></div></section><div class="studio-note">Office preview &middot; simulated controls &middot; no game save</div></main>
 <script>
+const typeface=document.createElement('select');
+typeface.id='typeface';typeface.setAttribute('aria-label','Glass Visor typography');
+typeface.add(new Option('Pixel display','pixel'));typeface.add(new Option('Original mono','mono'));
+document.querySelector('header').append(typeface);
+typeface.onchange=()=>document.querySelector('main').dataset.type=typeface.value;
+typeface.onchange();
 const designs=[['tag','Workshop Tag','Founder inventory'],['visor','Glass Visor','Office telemetry'],['ticker','Exchange Tape','Uptime exchange'],['dial','Analog Meter','Shed instrument 01'],['carbon','Till Receipt','Shed accounts / 001'],['beacon','Radio Beacon','Founder radio'],['spine','Utility Spine','Shed / power rail'],['patch','Founder Patch','Uptime field crew'],['broadcast','Local Broadcast','ON AIR / Shed 01'],['whisper','Quiet Margins','Founder / home lab']];
 const $=s=>document.querySelector(s),pick=$('#pick'),state=$('#state'),scene=$('main'),drawer=$('.drawer');let i=0,money=420,mini=false;designs.forEach(([c,n],j)=>pick.add(new Option((j+1)+'. '+n,j)));
 function update(){const [c,n,b]=designs[i];scene.className='scene '+c+(mini?' minimal':'');$('.brand').textContent=b;$('.alert').textContent=state.value==='incident'?'1 incident · Visit the NOC':'';$('.use').hidden=state.value==='walk';$('.use span').textContent=state.value==='incident'?'Inspect NOC':'Use desk';$('#cc').textContent=money;pick.value=i}
