@@ -372,6 +372,7 @@ const WORKSPACE_SECTION_DEFS = {
         networkShortcuts: $('networkShortcuts'),
         opsIncidentSummary: $('opsIncidentSummary'),
         opsList: $('opsList'),
+        fleetStarterGuide: $('fleetStarterGuide'),
         mainNav: $('mainNav'),
         workspaceSectionMenu: $('workspaceSectionMenu'),
         upgradeTabs: $('upgradeTabs'),
@@ -1743,24 +1744,22 @@ const WORKSPACE_SECTION_DEFS = {
         this.els.toggleSoundBtn.textContent = state.soundEnabled ? 'Sound On' : 'Sound Off';
         this.els.toggleSoundBtn.classList.toggle('active', state.soundEnabled);
       }
-      const activeMissionCount = state.activeMissions.length;
       const activeIncidentCount = state.activeIncidents.length;
       if (this.els.worldCreditsValue) this.els.worldCreditsValue.textContent = `${this.app.formatNumber(state.credits)} CC`;
-      if (this.els.worldRateValue) this.els.worldRateValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC`;
-      if (this.els.worldCapacityValue) this.els.worldCapacityValue.textContent = `${this.app.formatNumber(this.app.getUsedCapacity())} / ${this.app.formatNumber(this.app.getTotalCapacity())}`;
-      if (this.els.worldOpsValue) this.els.worldOpsValue.textContent = activeIncidentCount ? `${activeIncidentCount} alert${activeIncidentCount === 1 ? '' : 's'}` : `${activeMissionCount} live`;
+      if (this.els.worldRateValue) this.els.worldRateValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC/s`;
+      if (this.els.worldCapacityValue) this.els.worldCapacityValue.textContent = this.app.formatNumber(this.app.getRemainingCapacity());
+      if (this.els.worldOpsValue) this.els.worldOpsValue.textContent = this.app.getAvailableMissionTeams();
       if (this.els.worldHudContext) {
-        this.els.worldHudContext.textContent = activeIncidentCount
+        let hint = activeIncidentCount
           ? `${activeIncidentCount} incident${activeIncidentCount === 1 ? '' : 's'} need${activeIncidentCount === 1 ? 's' : ''} attention at the NOC.`
-          : activeMissionCount
-            ? `${activeMissionCount} mission${activeMissionCount === 1 ? '' : 's'} active. NOC tracking is live.`
-            : `${this.app.getAvailableMissionTeams()} team${this.app.getAvailableMissionTeams() === 1 ? '' : 's'} available. Check the mission board.`;
+          : '';
         if (!activeIncidentCount && !state.totalManagers) {
           const first = state.generators[0];
-          this.els.worldHudContext.textContent = first.owned === 0 ? 'Use the desk to buy your first Home Lab Node.'
+          hint = first.owned === 0 ? 'Use the desk to buy your first Home Lab Node.'
             : first.running ? 'Your node is working. Hire its manager to keep it running.'
             : 'Run the Home Lab Node at your desk to earn credits.';
         }
+        if (this.els.worldHudContext.textContent !== hint) this.els.worldHudContext.textContent = hint;
       }
       if (this.els.mobileCreditsValue) this.els.mobileCreditsValue.textContent = `${this.app.formatNumber(state.credits)} CC`;
       if (this.els.mobileRateValue) this.els.mobileRateValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC`;
@@ -1915,6 +1914,10 @@ const WORKSPACE_SECTION_DEFS = {
 
     renderOps() {
       this.renderOpsIncidentSummary();
+      const home = this.app.getGenState('home');
+      const guide = this.els.fleetStarterGuide;
+      if (guide) guide.innerHTML = home.managerHired ? '' : `<b>First automation</b><span data-quantity="1">${home.owned ? '' : 'Buy first node (10 CC). '}Run a manual cycle to earn credits. Hire Sysadmin Alex to repeat cycles automatically.</span>`;
+      const openDetails = new Set(Array.from(this.els.opsList.querySelectorAll?.('details[open]') || [], detail => detail.closest('[data-gen-card]').dataset.genCard));
       this.els.opsList.innerHTML = DATA.generatorDefs.map(def => {
         const gen = this.app.getGenState(def.id);
         const unlocked = this.app.canUnlockGenerator(def);
@@ -1928,23 +1931,29 @@ const WORKSPACE_SECTION_DEFS = {
         const perSecond = gen.owned ? this.app.getGeneratorPotentialPerSecond(def, gen) : 0;
         const lockMsg = !unlocked ? `Unlocks at ${this.app.formatNumber(def.unlockAt)} lifetime compute` : '';
         return `
-          <article class="row-card resource-row ${unlocked ? '' : 'locked'}" data-gen-card="${def.id}">
+          <article class="row-card resource-row fleet-ledger-row ${unlocked ? '' : 'locked'}" data-gen-card="${def.id}">
             <div class="resource-copy">
-              <div class="generator-name">${def.name}</div>
+              <div class="generator-name" aria-label="Fleet: ${def.name}">${def.name}</div>
               <p class="fleet-summary"><span>Owned <strong data-gen-owned="${def.id}">${gen.owned}</strong></span><span>${gen.managerHired ? 'Automated' : 'Manual cycles'}</span></p>
-              <div class="progress-wrap fleet-progress-wrap">
-                <div class="progress-track"><div class="progress-bar" data-progress-id="${def.id}"></div></div>
-                <div class="milestones fleet-milestones">${DATA.milestoneDefs.map(m => `<span class="milestone-pill ${gen.owned >= m.count ? 'hit' : ''}" data-gen-milestone="${def.id}:${m.count}">${m.count}</span>`).join('')}</div>
-              </div>
+              <details class="fleet-detail" ${openDetails.has(def.id) ? 'open' : ''}><summary>Hardware details</summary>
+                <p>${this.app.getEffectiveCapacityUse(def)} capacity per unit</p>
+                <small data-gen-estimate="${def.id}"></small>
+              </details>
+              <div class="milestones fleet-milestones">${DATA.milestoneDefs.map(m => `<span class="milestone-pill ${gen.owned >= m.count ? 'hit' : ''}" data-gen-milestone="${def.id}:${m.count}">${m.count}</span>`).join('')}</div>
               <p class="lock-msg ${lockMsg ? '' : 'hidden'}" data-gen-lock="${def.id}">${lockMsg}</p>
               <span class="fleet-hidden-metric" data-gen-cycle="${def.id}">${this.app.formatDuration(this.app.getCycleTime(def))}</span>
               <span class="fleet-hidden-metric" data-gen-cap="${def.id}">${this.app.getEffectiveCapacityUse(def).toFixed(1)}</span>
             </div>
-            <div class="fleet-rate"><strong data-gen-per-second="${def.id}">${this.app.formatNumber(perSecond)} CC/s</strong><span data-gen-rate-kind="${def.id}">${gen.automated ? 'Actual auto' : 'Potential (manual)'}</span><span><span data-gen-per-cycle="${def.id}">${this.app.formatNumber(incomePerCycle)} CC</span> each</span><small data-gen-estimate="${def.id}">${this.getFleetPurchaseEstimate(def, gen, qty)}</small></div>
-            <div class="row-actions fleet-actions">
+            <div class="fleet-rate fleet-actions" aria-label="Production">
+              <strong ${gen.automated ? 'data-gen-per-second' : 'data-gen-per-cycle'}="${def.id}">${this.app.formatNumber(gen.automated ? perSecond : incomePerCycle)} ${gen.automated ? 'CC/s' : 'CC'}</strong>
+              <span>${gen.automated ? 'automatic income' : 'per manual run'}</span>
+              <div class="progress-track"><div class="progress-bar" data-progress-id="${def.id}"></div></div>
+              <small><span data-gen-remaining="${def.id}"></span> · <span data-gen-cycle-payout="${def.id}"></span></small>
               <button class="action-btn ${(!gen.running && !gen.automated && gen.owned) ? 'can-afford' : 'nope'}" data-action="run-generator" data-id="${def.id}">${gen.automated ? 'Automated' : gen.running ? 'Running...' : 'Run'}</button>
+            </div><div class="fleet-actions ledger-manager" aria-label="Automation">
               <button class="action-btn ${canHire ? 'can-afford' : 'nope'}" data-action="hire-manager" data-id="${def.id}">${gen.managerHired ? 'Managed' : `Hire manager ${this.app.formatNumber(managerCost)}`}</button>
-              <button class="buy-btn fleet-buy-btn ${canAfford ? 'can-afford' : 'nope'}" data-action="buy-generator" data-id="${def.id}"><span>Buy ${qty || 1}</span><span class="button-cost">(${this.app.formatNumber(qty ? bulkCost : nextCost)})</span></button>
+            </div><div class="fleet-actions ledger-expand" aria-label="Expand">
+              <button class="buy-btn fleet-buy-btn ${canAfford ? 'can-afford' : 'nope'}" ${canAfford && unlocked ? '' : 'disabled'} data-action="buy-generator" data-id="${def.id}">${def.id === 'home' && !gen.owned && qty === 1 ? 'Buy first node' : 'Buy ' + (qty || 1)} · ${this.app.formatNumber(qty ? bulkCost : nextCost)} CC</button>
             </div>
           </article>`;
       }).join('');
@@ -1985,19 +1994,20 @@ const WORKSPACE_SECTION_DEFS = {
         if (capEl) capEl.textContent = capUse.toFixed(1);
         if (perCycleEl) perCycleEl.textContent = `${this.app.formatNumber(incomePerCycle)} CC`;
         if (perSecondEl) perSecondEl.textContent = `${this.app.formatNumber(perSecond)} CC/s`;
+        card.querySelector('[data-gen-remaining]').textContent = this.app.formatDuration(Math.max(0, this.app.getCycleTime(def) - gen.progress)) + (gen.running ? ' left' : '');
+        card.querySelector('[data-gen-cycle-payout]').textContent = this.app.formatNumber(incomePerCycle) + ' CC';
         if (lockEl) {
-          lockEl.textContent = lockMsg;
           lockEl.classList.toggle('hidden', !lockMsg);
           const shortfall = capUse * Math.max(1, qty) - this.app.getRemainingCapacity();
           if (unlocked && shortfall > 0) {
             lockEl.classList.remove('hidden');
-            const link = document.createElement('button');
+            const link = lockEl.firstElementChild || document.createElement('button');
             link.type = 'button';
             link.className = 'soft-btn small';
             link.textContent = `Needs ${this.app.formatNumber(shortfall)} more capacity · Regions`;
             link.onclick = () => { this.app.changePanel('network'); this.app.changeWorkspaceSection('regions'); };
-            lockEl.append(link);
-          }
+            if (!link.parentNode) lockEl.replaceChildren(link);
+          } else if (lockEl.textContent !== lockMsg) lockEl.textContent = lockMsg;
         }
 
         DATA.milestoneDefs.forEach(m => {
@@ -2016,7 +2026,7 @@ const WORKSPACE_SECTION_DEFS = {
 
         const managerBtn = card.querySelector(`button[data-action="hire-manager"][data-id="${def.id}"]`);
         if (managerBtn) {
-          const managerLabel = gen.managerHired ? 'Manager ✓' : `Hire Manager (${this.app.formatNumber(managerCost)})`;
+          const managerLabel = gen.managerHired ? 'Managed' : `Hire manager · ${this.app.formatNumber(managerCost)} CC`;
           managerBtn.textContent = managerLabel;
           managerBtn.disabled = gen.managerHired || gen.owned <= 0 || !canHire;
           managerBtn.classList.toggle('can-afford', canHire);
@@ -2025,8 +2035,9 @@ const WORKSPACE_SECTION_DEFS = {
 
         const buyBtn = card.querySelector(`button[data-action="buy-generator"][data-id="${def.id}"]`);
         if (buyBtn) {
-          buyBtn.innerHTML = `<span>Buy ${qty || 1}</span><span class="button-cost">(${this.app.formatNumber(qty ? bulkCost : nextCost)})</span>`;
-          buyBtn.disabled = !canAfford;
+          const buyLabel = def.id === 'home' && !gen.owned && qty === 1 ? 'Buy first node' : `Buy ${qty || 1}`;
+          buyBtn.textContent = `${buyLabel} · ${this.app.formatNumber(qty ? bulkCost : nextCost)} CC`;
+          buyBtn.disabled = !canAfford || !unlocked;
           buyBtn.classList.toggle('can-afford', canAfford);
           buyBtn.classList.toggle('nope', !canAfford);
         }

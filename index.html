@@ -4,16 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=1a95ea41a6d5" />
+  <link rel="stylesheet" href="style.css?v=570170a31b9b" />
+  <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
-  <div class="world-hud" id="worldHud" aria-live="polite">
+  <div class="world-hud" id="worldHud" role="region" aria-label="Office status">
     <div class="world-hud-brand"><span class="world-hud-mark" aria-hidden="true"></span><span><b>UPTIME EMPIRE</b><small>FOUNDER OPS</small></span></div>
-    <div class="world-hud-chip"><span>Treasury</span><strong id="worldCreditsValue">0 CC</strong></div>
-    <div class="world-hud-chip"><span>Net / sec</span><strong id="worldRateValue">0 CC</strong></div>
-    <div class="world-hud-chip"><span>Capacity</span><strong id="worldCapacityValue">0 / 0</strong></div>
-    <div class="world-hud-chip world-hud-ops"><span>Active ops</span><strong id="worldOpsValue">0 live</strong></div>
-    <div class="world-hud-context" id="worldHudContext">Walk to the desk to build the empire.</div>
+    <div class="world-hud-chip"><span>Credits</span><strong id="worldCreditsValue">0 CC</strong></div>
+    <div class="world-hud-chip"><span>Auto income</span><strong id="worldRateValue">0 CC/s</strong></div>
+    <div class="world-hud-chip"><span>Free capacity</span><strong id="worldCapacityValue">0</strong></div>
+    <div class="world-hud-chip world-hud-ops"><span>Teams available</span><strong id="worldOpsValue">0</strong></div>
+    <div class="world-hud-context" id="worldHudContext" role="status"></div>
   </div>
   <button class="desk-computer-close hidden" id="deskComputerCloseBtn" type="button">Esc / Close Computer</button>
   <div class="world-quick-actions" id="worldQuickActions" aria-label="World quick actions">
@@ -165,7 +166,9 @@
             <div><span>Best ROI</span><strong id="infraBestRoi">Home Lab</strong></div>
           </div>
           <section class="plain-section">
-            <h3 class="workspace-section-title"><span>Fleet catalog</span><small>Current + future hardware</small></h3>
+            <h3 class="workspace-section-title"><span>Fleet ledger</span><small>Hardware &amp; production</small></h3>
+            <div id="fleetStarterGuide"></div>
+            <div class="fleet-ledger-head" aria-hidden="true"><span>Fleet</span><span>Production</span><span>Automation</span><span>Expand</span></div>
             <div id="opsList" class="stack"></div>
           </section>
         </section>
@@ -657,7 +660,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=1c9dabc051ef"></script>
+  <script src="ui.js?v=4f1f3ea5f8f3"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

@@ -1,0 +1,38 @@
+/* Structure stays consistent across skins; the workspace supplies its surfaces and ink. */
+#panel-ops {
+  --fleet-columns: minmax(150px, 1.5fr) minmax(112px, 1fr) minmax(104px, 1fr) minmax(86px, .8fr);
+  --fleet-semantic: var(--idle-accent, #7ac8ac);
+}
+#fleetStarterGuide:not(:empty) {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  padding: 10px 12px; margin: 8px 0 14px;
+  border-left: 3px solid var(--fleet-semantic);
+  background: color-mix(in srgb, var(--fleet-semantic) 10%, transparent);
+  font: .83rem/1.45 system-ui,sans-serif;
+}
+.fleet-ledger-head, body.office-computer-mode #opsList .fleet-ledger-row {
+  display: grid; grid-template-columns: var(--fleet-columns) !important;
+  gap: 12px !important; align-items: center; padding: 12px 10px !important;
+}
+.fleet-ledger-head { font-size: .7rem; font-weight: 700; text-transform: uppercase; border-bottom: 1px solid currentColor; }
+body.office-computer-mode #opsList .fleet-actions { display: grid !important; grid-template-columns: 1fr !important; width: 100%; gap: 3px !important; }
+body.office-computer-mode #opsList .fleet-actions button {
+  width: 100% !important; min-width: 0 !important; height: 38px !important;
+  min-height: 38px; white-space: normal; text-align: center; justify-content: center;
+}
+#opsList .fleet-detail { font: .76rem/1.4 system-ui,sans-serif; margin: 4px 0; }
+#opsList .fleet-detail summary { cursor: pointer; width: fit-content; }
+#opsList .fleet-rate small span { display: inline; }
+body.office-computer-mode #opsList .fleet-ledger-row.locked { opacity: .83; }
+#opsList .locked .fleet-actions, #opsList .locked .fleet-milestones { display: none !important; }
+body.office-computer-mode #opsList .locked .fleet-actions { display: none !important; }
+#opsList .locked .resource-copy { grid-column: 1 / -1; }
+#opsList .locked .fleet-summary { display: none; }
+body.office-computer-mode #opsList .lock-msg { color: var(--idle-text) !important; font-size: .75rem; }
+#opsList .fleet-ledger-row .ledger-expand button:not(:disabled) { background: #285d4b !important; color: #fff !important; }
+#opsList .fleet-ledger-row .ledger-manager button:not(:disabled) { background: #704a24 !important; color: #fff !important; }
+@media (max-width: 720px) {
+  .fleet-ledger-head { display: none; }
+  body.office-computer-mode #opsList .fleet-ledger-row { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 8px !important; }
+  #opsList .fleet-actions { min-width: 0; }
+}

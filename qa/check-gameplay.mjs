@@ -36,6 +36,20 @@ try {
     url.searchParams.set('qa', 'management');
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.UptimeEmpire && window.UptimeEmpireUI?.computerOpen);
+    if (viewport.width > 1000) {
+      await page.evaluate(() => {
+        Object.assign(UptimeEmpire.state, { currentPanel: 'infrastructure', currentWorkspaceSection: 'fleet' });
+        UptimeEmpire.renderAll();
+      });
+      const first = page.locator('#opsList [data-gen-card]').first();
+      assert.equal(await page.evaluate(() => UptimeEmpire.state.generators[0].owned), 0);
+      await page.screenshot({path:resolve(output,'fleet-first-purchase.png')});
+      await first.locator('[data-action="buy-generator"]').click();
+      await first.locator('[data-action="run-generator"]').click();
+      await page.screenshot({path:resolve(output,'fleet-first-run.png')});
+      await page.waitForFunction(() => !UptimeEmpire.state.generators[0].running);
+      assert(await page.evaluate(() => UptimeEmpire.state.credits > 10), 'first manual run paid out');
+    }
     await page.evaluate(() => {
       const app = window.UptimeEmpire;
       app.state.credits = 1e9;
@@ -90,6 +104,20 @@ try {
     assert(await page.evaluate(id => window.UptimeEmpire.getGenState(id).running, firstId), 'fleet Run control must start a cycle');
     await page.locator(`#opsList [data-action="hire-manager"][data-id="${firstId}"]`).click();
     assert(await page.evaluate(id => window.UptimeEmpire.getGenState(id).automated, firstId), 'fleet manager control must automate the generator');
+    if (viewport.width > 1000) {
+      const previousOwned = await page.evaluate(() => {
+        const app = UptimeEmpire, gen = app.state.generators[0], previous = gen.owned;
+        gen.owned += Math.floor(app.getRemainingCapacity() / app.getEffectiveCapacityUse(app.getDef(gen.id)));
+        app.renderAll();
+        return previous;
+      });
+      const full = page.locator('#opsList [data-gen-card]').first();
+      assert(await full.locator('[data-action="buy-generator"]').isDisabled(), 'cannot buy beyond free capacity');
+      await page.screenshot({path:resolve(output,'fleet-capacity-limit.png')});
+      await full.getByRole('button', {name:/regions|capacity/i}).filter({visible:true}).first().click();
+      assert.equal(await page.evaluate(() => UptimeEmpire.state.currentWorkspaceSection), 'regions');
+      await page.evaluate(owned => { UptimeEmpire.state.generators[0].owned = owned; }, previousOwned);
+    }
     await page.evaluate(() => {
       const app = window.UptimeEmpire;
       app.state.currentPanel = 'command';

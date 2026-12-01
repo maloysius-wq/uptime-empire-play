@@ -26,6 +26,12 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.text().includes('Arcade screen renderer failed')) errors.push(msg.text()); });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/');
+  await page.waitForFunction(() => window.UptimeEmpireUI?.office3D?.deskMonitorModel?.loaded);
+  assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
+  assert.equal(await page.locator('#worldCapacityValue').innerText(), await page.evaluate(() => UptimeEmpire.formatNumber(UptimeEmpire.getRemainingCapacity())));
+  assert.equal(await page.locator('#worldOpsValue').innerText(), await page.evaluate(() => String(UptimeEmpire.getAvailableMissionTeams())));
+  await page.screenshot({path:resolve(output,'walking-hud.png')});
   await page.goto('http://127.0.0.1:' + server.address().port + '/?qa=arcade-quarter');
   await page.waitForFunction(() => window.__UPTIME_VISUAL_QA__?.status === 'ready', null, {timeout:90000});
   const missing = await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel','pendantLightModel','lavaLampModel','aestheticFloorTileModel','sciFiFloorTileModel'].filter(name=>!UptimeEmpireUI.office3D[name]?.loaded));
