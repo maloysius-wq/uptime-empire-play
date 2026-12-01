@@ -37,6 +37,16 @@ try {
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
     assert(await page.locator('#world-utility-'+name.toLowerCase()).isVisible());
     assert(await page.locator('#officePhone[open] #world-utility-'+name.toLowerCase()).isVisible());
+    if (name === 'Shop') {
+      await page.selectOption('#counterDepartment','lighting');
+      await page.locator('#shopList .counter-inspect summary').first().click();
+      assert(await page.locator('#shopList .counter-inspect[open]').count());
+    } else {
+      for (const key of ['graphics','saves','audio']) {
+        await page.locator('[data-deck="'+key+'"]').click();
+        assert(await page.locator('[data-deck-panel="'+key+'"]').isVisible());
+      }
+    }
     await page.screenshot({path:resolve(output,'phone-'+name.toLowerCase()+'.png')});
     await page.locator('#worldUtilityCloseBtn').click();
     await page.keyboard.press('Tab');

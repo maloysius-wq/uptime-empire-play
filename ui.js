@@ -607,6 +607,15 @@ const WORKSPACE_SECTION_DEFS = {
         this.app.changeUpgradeView(btn.dataset.upgradeView);
       });
 
+      const department = document.getElementById('counterDepartment');
+      for (const button of this.els.shopTabs.querySelectorAll('[data-shop-view]')) department.add(new Option(button.textContent,button.dataset.shopView));
+      department.onchange = () => this.els.shopTabs.querySelector(`[data-shop-view="${department.value}"]`).click();
+      document.getElementById('deckTabs').onclick = event => {
+        const key = event.target.closest('[data-deck]')?.dataset.deck;
+        if (!key) return;
+        document.querySelectorAll('[data-deck-panel]').forEach(panel => panel.hidden = panel.dataset.deckPanel !== key);
+        document.querySelectorAll('[data-deck]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.deck === key)));
+      };
       this.els.shopTabs.addEventListener('click', e => {
         const btn = e.target.closest('.subtab');
         if (!btn) return;
@@ -1404,6 +1413,7 @@ const WORKSPACE_SECTION_DEFS = {
     openWorldStation(station = {}) {
       if (station.id === 'uplinkRadio') {
         this.openWorldUtility('settings');
+        document.querySelector('[data-deck="audio"]')?.click();
         this.els.radioControls?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         this.els.radioControls?.querySelector('select')?.focus();
         return;
@@ -1434,7 +1444,7 @@ const WORKSPACE_SECTION_DEFS = {
       });
       if (this.els.worldShopBtn) this.els.worldShopBtn.classList.toggle('active', open && utility === 'shop');
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.classList.toggle('active', open && utility === 'settings');
-      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'settings' ? 'Settings & Saves' : 'Cosmetic Shop';
+      if (this.els.worldUtilityTitle) this.els.worldUtilityTitle.textContent = utility === 'settings' ? 'Control Deck' : 'Supply Counter';
       if (this.els.worldUtilitySubtitle) {
         this.els.worldUtilitySubtitle.textContent = utility === 'settings'
           ? 'Audio, save tools, import/export, and reset controls.'
@@ -5881,6 +5891,8 @@ const WORKSPACE_SECTION_DEFS = {
       const allowedCategories = ['office', 'wall', 'desk', 'floor', 'lighting', 'furniture', 'shelf', 'wallFinish', 'floorFinish', 'deskFinish', 'deskFrame', 'chairFinish'];
       const category = allowedCategories.includes(this.app.state.currentShopView) ? this.app.state.currentShopView : 'office';
       if (category !== this.app.state.currentShopView) this.app.state.currentShopView = category;
+      const filter = document.getElementById('counterDepartment');
+      if (filter) filter.value = category;
       const currentSuite = this.app.getOfficeSuiteDef();
       const nextSuite = this.app.state.officeTier < DATA.officeSuiteDefs.length - 1 ? this.app.getOfficeSuiteDef(this.app.state.officeTier + 1) : null;
       this.els.suiteUpgradeCard.innerHTML = nextSuite ? `
@@ -5920,7 +5932,7 @@ const WORKSPACE_SECTION_DEFS = {
         let label = this.app.formatNumber(item.cost) + ' CC';
         let buttonLabel = 'Buy';
         if (isLighting) {
-          label = `${ownedQuantity} / ${maxQuantity} owned · ${equippedCount} placed`;
+          label = `${this.app.formatNumber(item.cost)} CC · ${ownedQuantity} / ${maxQuantity} owned · ${equippedCount} placed`;
           buttonLabel = ownedQuantity < maxQuantity ? `Buy + Place (${ownedQuantity + 1}/${maxQuantity})` : 'Max owned';
         } else if (owned) {
           label = equipped ? (placement ? 'placed' : 'equipped') : 'owned';
@@ -5957,10 +5969,10 @@ const WORKSPACE_SECTION_DEFS = {
                   <div class="manager-name">${nameIcon}${item.name}</div>
                   <span class="tag">${label}</span>
                 </div>
-                <p class="muted">${item.desc}</p>
+                <details class="counter-inspect"><summary>Inspect</summary><p class="muted">${item.desc}</p>
                 ${placementNote}
                 ${storageNote}
-                ${lightControls}
+                ${lightControls}</details>
                 <div class="manager-actions">
                   <button class="buy-btn ${canAfford ? 'can-afford' : 'nope'}" data-action="buy-cosmetic" data-category="${category}" data-id="${item.id}"${isLighting && ownedQuantity >= maxQuantity ? ' disabled' : ''}>${buttonLabel}</button>
                   ${placeButton}

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=d0fcf651e828" />
+  <link rel="stylesheet" href="style.css?v=430e0da6f95f" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -482,7 +482,8 @@
               <p class="muted">Pure vanity. Zero power. Maximum office nonsense.</p>
             </div>
           </div>
-          <div class="suite-upgrade-card cardless" id="suiteUpgradeCard"></div>
+          <label class="counter-filter">Department <select id="counterDepartment"></select></label>
+          <details class="counter-office"><summary>Office expansion</summary><div class="suite-upgrade-card cardless" id="suiteUpgradeCard"></div></details>
           <div class="shop-move-mode-bar cardless" id="shopMoveModeBar">
             <div>
               <strong>Arrange the office directly</strong>
@@ -515,7 +516,10 @@
             </div>
           </div>
           <div class="cardless suite-section-card settings-card">
-            <p class="muted settings-note">Autosave runs every 15 seconds. Manual save and backup tools live here too.</p>
+            <nav id="deckTabs" aria-label="Settings section"><button type="button" data-deck="audio" aria-pressed="true">Audio</button><button type="button" data-deck="graphics" aria-pressed="false">Graphics</button><button type="button" data-deck="saves" aria-pressed="false">Save tools</button></nav>
+            <div data-deck-panel="audio"><h3>Audio</h3><button class="top-action settings-action" id="toggleSoundBtn">Sound On</button>
+            <fieldset class="settings-radio" id="radioControls" hidden></fieldset></div>
+            <div data-deck-panel="graphics" hidden>
             <div class="settings-graphics" aria-label="3D graphics quality">
               <span>3D Graphics</span>
               <div class="graphics-quality-control" id="graphicsQualityWrap">
@@ -525,14 +529,13 @@
                 <button class="mode-chip" type="button" data-graphics-quality="auto">Auto</button>
               </div>
             </div>
-            <div class="settings-grid settings-grid-actions">
-              <button class="top-action settings-action" id="toggleSoundBtn">Sound On</button>
+            </div><div data-deck-panel="saves" hidden><h3>Save tools</h3><p class="muted settings-note">Autosave runs every 15 seconds.</p><div class="settings-grid settings-grid-actions">
               <button class="top-action settings-action" id="saveBtn">Save Now</button>
               <button class="top-action settings-action" id="exportBtn">Export Save</button>
               <button class="top-action settings-action" id="importBtn">Import Save</button>
               <button class="top-action settings-action danger" id="resetBtn">Hard Reset</button>
             </div>
-            <fieldset class="settings-radio" id="radioControls" hidden></fieldset>
+            </div>
           </div>
         </section>
       </div>
@@ -663,7 +666,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=fc395e0e4a70"></script>
+  <script src="ui.js?v=69af27476eed"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

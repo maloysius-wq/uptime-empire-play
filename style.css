@@ -9708,3 +9708,23 @@ body.world-utility-open #officePhone .phone-home{display:none}
 #officePhone .world-utility-card{width:100%;min-width:0;height:100%;max-height:none;overflow:auto;overscroll-behavior:contain;border:0!important;border-radius:0!important;box-shadow:none!important}
 #officePhone .world-utility-head{position:sticky;top:-14px;z-index:2;background:#101d28;padding:10px}
 #officePhone .world-utility-head :is(.eyebrow,.muted),#officePhone #world-utility-shop>.office-head{display:none!important}
+#officePhone .world-utility-card{background:#152731!important;color:#e5faf3}
+#officePhone .world-utility-head{background:#152731;border-bottom:1px solid #64827b}
+#officePhone #worldUtilityTitle{font:22px/1.2 "Visor Pixel",monospace}
+#shopTabs,#officePhone #shopTabs,#officePhone #world-utility-settings>.office-head{display:none!important}
+.counter-filter,#deckTabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.counter-filter select,#deckTabs button{border:1px solid #77ab9c;color:#e5faf3;background:#192f38;padding:7px 10px;border-radius:4px}
+#deckTabs button[aria-pressed=true]{background:#8dddc2;color:#152731}
+.counter-office summary,.counter-inspect summary{cursor:pointer;color:#a9decc;font-size:13px}
+#officePhone #shopMoveModeBar{display:flex;justify-content:flex-end;background:none;border:none;padding:0;margin:6px 0}
+#officePhone #shopMoveModeBar>div{display:none}
+#officePhone #shopList{display:block}
+#officePhone #shopList .cosmetic-card{border:0!important;border-bottom:1px solid #426159!important;border-radius:0!important;background:none!important;padding:10px 0;box-shadow:none!important}
+#officePhone #shopList .cosmetic-card-layout{display:grid;grid-template-columns:66px minmax(0,1fr);gap:12px;align-items:start}
+#officePhone #shopList .cosmetic-card-layout>[data-item]{width:66px;height:62px;min-height:0;border-radius:3px;overflow:hidden}
+#officePhone #shopList .shop-model-photo{min-height:0}
+#officePhone #shopList .manager-top{display:block}
+#officePhone #shopList .manager-actions{display:flex;flex-wrap:wrap;margin-top:5px}
+#officePhone #shopList .tag{padding:0;border:0;background:none;color:#bde3d7}
+#officePhone .settings-card{padding:0;background:none!important;border:0!important}
+#officePhone [data-deck-panel][hidden]{display:none!important}
