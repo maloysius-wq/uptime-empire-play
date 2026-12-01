@@ -980,35 +980,48 @@ const WORKSPACE_SECTION_DEFS = {
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.addEventListener('click', () => this.openWorldUtility('settings'));
       const phone = document.getElementById('officePhone'), launcher = document.getElementById('phoneToggle');
       let resumePhone = false, closingPhone = false;
+      const overlay = this.els.worldUtilityOverlay, anchor = document.createComment('world utility mount');
+      overlay.before(anchor);
+      const slide = out => phone.animate([
+        { transform: out ? 'translateY(0)' : 'translateY(105vh)' },
+        { transform: out ? 'translateY(105vh)' : 'translateY(0)' }
+      ], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : out ? 220 : 290, easing: out ? 'ease-in' : 'cubic-bezier(.16,.85,.3,1)', fill:'both' });
       const dismissPhone = (resume = true) => {
         if (!phone.open || closingPhone) return;
         closingPhone = true;
-        phone.classList.add('leaving');
-        setTimeout(() => {
-          phone.close(); phone.classList.remove('leaving'); closingPhone = false;
+        slide(true).finished.then(() => {
+          phone.close(); anchor.after(overlay); closingPhone = false;
+          if (this.worldUtilityOpen) this.closeWorldUtility(false);
           if (resume && resumePhone && !this.worldUtilityOpen) this.office3D?.resumeManualControl();
-        }, 140);
+        });
       };
       const showPhone = () => {
         if (phone.open || this.computerOpen || this.worldUtilityOpen || document.body.matches('.arcade-active,.wall-placement-mode')) return;
         resumePhone = !!this.office3D?.isManualControlActive();
         this.office3D?.releaseManualControl();
         document.getElementById('phoneReadout').textContent = this.app.formatNumber(this.app.state.credits) + ' CC  ·  ' + this.app.getAvailableMissionTeams() + ' teams available';
+        phone.querySelector('.phone-screen').append(overlay);
         phone.showModal();
+        phone.getAnimations().forEach(a => a.cancel());
+        slide(false);
       };
       launcher.onclick = showPhone;
       document.getElementById('phoneClose').onclick = () => dismissPhone();
       phone.oncancel = e => { e.preventDefault(); dismissPhone(); };
+      this.dismissUtilityPhone = () => { if (phone.open && !closingPhone) dismissPhone(false); };
       phone.addEventListener('click', e => {
-        if (!e.target.closest('#worldQuickActions button')) return;
-        phone.close(); this.resumeAfterUtility = resumePhone;
-      });
+        if (!e.target.closest('#worldUtilityCloseBtn')) return;
+        e.stopPropagation();
+        this.worldUtilityOpen = false;
+        this.syncWorldUtility();
+        phone.querySelector('#worldQuickActions button').focus();
+      }, true);
       window.addEventListener('keydown', e => {
         if (!phone.open && (!document.body.matches('.office-world-mode:not(.arcade-active,.wall-placement-mode,.world-utility-open)') || this.computerOpen || e.target.matches?.('input,textarea,select'))) return;
         if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
           e.preventDefault(); e.stopImmediatePropagation();
           if (!e.repeat) phone.open ? dismissPhone() : showPhone();
-        } else if (phone.open && e.key.startsWith('Arrow')) {
+        } else if (phone.open && !this.worldUtilityOpen && e.key.startsWith('Arrow')) {
           e.preventDefault(); e.stopImmediatePropagation();
           const buttons = [...phone.querySelectorAll('button')];
           const step = ['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1;
@@ -1443,6 +1456,7 @@ const WORKSPACE_SECTION_DEFS = {
 
     closeWorldUtility(resumeControl = true) {
       if (!this.worldUtilityOpen) return;
+      this.dismissUtilityPhone?.();
       this.worldUtilityOpen = false;
       this.syncWorldUtility();
       if (resumeControl && this.resumeAfterUtility) {

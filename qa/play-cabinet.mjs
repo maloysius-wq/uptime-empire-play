@@ -36,7 +36,11 @@ try {
     assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
     assert(await page.locator('#world-utility-'+name.toLowerCase()).isVisible());
+    assert(await page.locator('#officePhone[open] #world-utility-'+name.toLowerCase()).isVisible());
+    await page.screenshot({path:resolve(output,'phone-'+name.toLowerCase()+'.png')});
     await page.locator('#worldUtilityCloseBtn').click();
+    await page.keyboard.press('Tab');
+    await page.locator('#officePhone').waitFor({state:'hidden'});
     // Closing a utility resumes mouse-look; release the cursor before using another HUD button.
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => !document.pointerLockElement);
@@ -44,6 +48,11 @@ try {
   assert.equal(await page.locator('#worldCapacityValue').innerText(), await page.evaluate(() => UptimeEmpire.formatNumber(UptimeEmpire.getRemainingCapacity())));
   assert.equal(await page.locator('#worldOpsValue').innerText(), await page.evaluate(() => String(UptimeEmpire.getAvailableMissionTeams())));
   await page.screenshot({path:resolve(output,'walking-hud.png')});
+  await page.keyboard.press('Tab');
+  await page.locator('#worldShopBtn').click();
+  await page.locator('#shopMoveModeBtn').click();
+  await page.locator('#officePhone').waitFor({state:'hidden'});
+  assert(await page.evaluate(() => !!UptimeEmpireUI.office3D.moveMode), 'phone shop hands control to room editor');
   await page.goto('http://127.0.0.1:' + server.address().port + '/?qa=arcade-quarter');
   await page.waitForFunction(() => window.__UPTIME_VISUAL_QA__?.status === 'ready', null, {timeout:90000});
   const missing = await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel','pendantLightModel','lavaLampModel','aestheticFloorTileModel','sciFiFloorTileModel'].filter(name=>!UptimeEmpireUI.office3D[name]?.loaded));
