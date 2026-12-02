@@ -33,7 +33,8 @@ try {
   assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
-  for (const name of process.env.UPTIME_TERMINALS_ONLY ? [] : ['Shop','Settings','Suite']) {
+  const layoutCheck = !!process.env.UPTIME_MONITOR_LAYOUTS;
+  for (const name of process.env.UPTIME_TERMINALS_ONLY || layoutCheck ? [] : ['Shop','Settings','Suite']) {
     await page.keyboard.press('Tab');
     assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
@@ -83,7 +84,7 @@ try {
   assert.equal(await page.locator('#worldCapacityValue').innerText(), await page.evaluate(() => UptimeEmpire.formatNumber(UptimeEmpire.getRemainingCapacity())));
   assert.equal(await page.locator('#worldOpsValue').innerText(), await page.evaluate(() => String(UptimeEmpire.getAvailableMissionTeams())));
   await page.screenshot({path:resolve(output,'walking-hud.png')});
-  const useTerminal = async kind => {
+  const useTerminal = async (kind, label=kind) => {
     await page.evaluate(kind=>{
       const office=UptimeEmpireUI.office3D;
       if(kind==='desk') Object.assign(office.player,office.getDeskExitPose(),{yaw:1.3});
@@ -100,9 +101,43 @@ try {
       return b.left>0&&b.top>0&&b.left+b.width<innerWidth&&b.top+b.height<innerHeight
         && ['left','top','width','height'].every(k=>Math.abs(b[k]-r[k])<2);
     },kind,{timeout:10000});
-    await page.screenshot({path:resolve(output,'terminal-'+kind+'.png')});
+    assert(await page.evaluate(kind=>{
+      const office=UptimeEmpireUI.office3D, active=office.getTerminalScreen(kind);
+      return active && !active.visible && office.dynamicDisplays
+        .filter(d=>d.type==='monitor'&&d.screen!==active).every(d=>d.screen.visible);
+    },kind), 'only the active screen should stop showing idle graphics');
+    await page.screenshot({path:resolve(output,'terminal-'+label+'.png')});
   };
   const waitForWalking=()=>page.waitForFunction(()=>!UptimeEmpireUI.computerOpen&&!UptimeEmpireUI.office3D.computerHold);
+  if (layoutCheck) {
+    const tiers = await page.evaluate(()=>UptimeEmpireData.officeSuiteDefs.length);
+    for (let tier=0;tier<tiers;tier++) {
+      const count=await page.evaluate(tier=>{
+        UptimeEmpire.state.officeTier=tier;
+        UptimeEmpire.renderAll();
+        const office=UptimeEmpireUI.office3D;
+        const displays=office.dynamicDisplays.filter(d=>d.type==='monitor');
+        const frames=office.root.children.filter(o=>o.userData.screenAperture);
+        for (let i=0;i<displays.length;i++) {
+          const screen=displays[i].screen, frame=frames[i], a=frame.userData.screenAperture;
+          const {width,height}=screen.geometry.parameters;
+          if (Math.abs(width-a.width)>1e-5 || Math.abs(height-a.height)>1e-5 ||
+              screen.position.distanceTo(frame.position.clone().add(a.center))>.001)
+            throw new Error('screen does not match its imported aperture');
+        }
+        return displays.length;
+      },tier);
+      assert.equal(count,[2,3,4,6][Math.min(tier,3)]);
+      await useTerminal('desk','desk-tier-'+tier);
+      await page.locator('[data-workspace-section="upgrades"]').click();
+      assert(await page.locator('#panel-upgrades').isVisible());
+      await page.keyboard.press('Escape');
+      await waitForWalking();
+      assert(await page.evaluate(()=>UptimeEmpireUI.office3D.getTerminalScreen('desk').visible),'idle graphics restored');
+    }
+    assert.deepEqual(errors,[]);
+    console.log('All seven desk tiers passed aperture, idle-screen swap, and Upgrades interaction checks.');
+  } else {
   await useTerminal('desk');
   assert(!(await page.locator('#mainNav [data-panel="network"]').isVisible()));
   await page.locator('[data-workspace-section="upgrades"]').click();
@@ -195,5 +230,6 @@ try {
   await page.waitForFunction(()=>!UptimeEmpireUI.arcade.overlayOpen && !UptimeEmpireUI.office3D.arcadeHold);
   assert.deepEqual(errors,[]);
   console.log('Desktop CRT corners, five game inputs, menu and exit passed.');
+  }
   }
 } finally { await browser?.close(); await new Promise(ok=>server.close(ok)); }

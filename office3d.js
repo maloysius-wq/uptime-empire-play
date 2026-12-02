@@ -3232,6 +3232,7 @@
         geometry.computeBoundingBox();
         geometry.computeVertexNormals();
         const materialSpec = data.material || {};
+        modelState.sourceCenter = center;
         modelState.geometry = geometry;
         modelState.material = new THREE.MeshStandardMaterial({
           color: Number.isFinite(Number(materialSpec.color)) ? Number(materialSpec.color) : 0x111923,
@@ -3275,6 +3276,19 @@
       shell.castShadow = true;
       shell.receiveShadow = true;
       group.add(shell);
+      // These are the corners of the flat, recessed face in the uploaded mesh,
+      // before the loader centers it and the shell flips to face the player.
+      const center = modelState.sourceCenter;
+      if (center) {
+        shell.updateMatrix();
+        const bottomLeft = new THREE.Vector3(11.157672, 13.123315, -32.037655).sub(center).applyMatrix4(shell.matrix);
+        const topRight = new THREE.Vector3(467.384125, 339.301697, -32.037655).sub(center).applyMatrix4(shell.matrix);
+        group.userData.screenAperture = {
+          width: Math.abs(topRight.x - bottomLeft.x),
+          height: topRight.y - bottomLeft.y,
+          center: bottomLeft.lerp(topRight, .5)
+        };
+      }
 
       // The uploaded shell is fairly close to the old box silhouette at desk scale.
       // Add a subtle visible bevel/edge pass from the same mesh so the imported model reads as a real frame.
@@ -4553,14 +4567,16 @@
           const tex = new THREE.CanvasTexture(canvas);
           tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
           const color = palette[idx % palette.length];
-          // Uploaded monitor shells have real depth now, so the animated canvas should sit
-          // just proud of the model face instead of floating out in front of it. Keep the
-          // same 16:10 animated aspect while expanding it to the inside bezel.
-          const screenWidth = spec.scale * (usingUploadedShell ? 1.02 : 0.86);
-          const screenHeight = screenWidth / 1.6;
+          const aperture = monitorShell?.userData.screenAperture;
+          const screenWidth = aperture?.width ?? spec.scale * 0.86;
+          const screenHeight = aperture?.height ?? screenWidth / 1.6;
           const screen = new THREE.Mesh(new THREE.PlaneGeometry(screenWidth, screenHeight), new THREE.MeshStandardMaterial({ map: tex, emissive: color, emissiveIntensity: 0.24, side: THREE.DoubleSide }));
-          screen.position.set(x, y, baseZ + (usingUploadedShell ? 0.014 : 0.052));
-          if (usingUploadedShell) screen.renderOrder = 8;
+          if (aperture) {
+            screen.position.copy(monitorShell.position).add(aperture.center);
+            screen.position.z += .0008;
+          } else {
+            screen.position.set(x, y, baseZ + .031);
+          }
           this.root.add(screen);
           this.dynamicDisplays.push({ type: 'monitor', canvas, ctx, texture: tex, seed: Math.random() * 1000, screen, color, index: idx, nextFrameAt: 0, interval: 0.12, mode: idx % 6 });
           idx += 1;
@@ -7215,6 +7231,13 @@
         : this.dynamicDisplays.find(display => display.type === 'monitor' && display.index === 0)?.screen;
     }
 
+    setActiveTerminalScreen(screen) {
+      if (this.activeTerminalScreen === screen) return;
+      if (this.activeTerminalScreen) this.activeTerminalScreen.visible = true;
+      this.activeTerminalScreen = screen;
+      if (screen) screen.visible = false;
+    }
+
     getTerminalPose(kind) {
       const screen = this.getTerminalScreen(kind);
       if (!screen) return null;
@@ -7659,6 +7682,7 @@
       if (!this.dynamicDisplays.length) return;
       const minimumInterval = this.graphicsProfile?.displayInterval || 0.24;
       this.dynamicDisplays.forEach(display => {
+        if (display.screen && display.screen === this.activeTerminalScreen) return;
         if (display.nextFrameAt && t < display.nextFrameAt) return;
         const displayInterval = display.type === 'arcade' && this.arcadeScreenRenderer
           ? (display.interval || 0.066)

@@ -1322,6 +1322,7 @@ const WORKSPACE_SECTION_DEFS = {
         scene.before(this.officeSceneAnchor);
         document.body.append(scene);
       } else if (!mounted && this.officeSceneAnchor) {
+        this.office3D?.setActiveTerminalScreen(null);
         this.officeSceneAnchor.replaceWith(scene);
         this.officeSceneAnchor = null;
         for(const name of ['left','top','width','height','scale']) this.els.appShell.style.removeProperty('--monitor-'+name);
@@ -1366,6 +1367,7 @@ const WORKSPACE_SECTION_DEFS = {
               shell.setProperty('--monitor-width',b.width/scale+'px');
               shell.setProperty('--monitor-height',b.height/scale+'px');
               shell.setProperty('--monitor-scale',scale);
+              office.setActiveTerminalScreen(screen);
             }
           }
           this.monitorFrame=requestAnimationFrame(frame);

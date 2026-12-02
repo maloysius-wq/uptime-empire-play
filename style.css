@@ -9760,6 +9760,7 @@ body.office-monitor-mode .app-shell {
   width:var(--monitor-width,960px)!important;height:var(--monitor-height,600px)!important;
   max-width:none!important;max-height:none!important;min-height:0!important;
   margin:0!important;border-radius:0!important;box-shadow:none!important;
+  border:0!important;background-color:#0c1519!important;
   transform:scale(var(--monitor-scale,1));transform-origin:top left;
 }
 body.office-monitor-mode .ue-topbar{min-height:0!important}
