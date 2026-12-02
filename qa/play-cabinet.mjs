@@ -117,6 +117,9 @@ try {
         UptimeEmpire.renderAll();
         const office=UptimeEmpireUI.office3D;
         const displays=office.dynamicDisplays.filter(d=>d.type==='monitor');
+        const expected=displays[[0,1,0,1][Math.min(tier,3)]];
+        if (expected.row!==0 || office.getTerminalScreen('desk')!==expected.screen)
+          throw new Error('desk must target the keyboard-centered monitor on the bottom row');
         const frames=office.root.children.filter(o=>o.userData.screenAperture);
         for (let i=0;i<displays.length;i++) {
           const screen=displays[i].screen, frame=frames[i], a=frame.userData.screenAperture;
@@ -129,6 +132,9 @@ try {
       },tier);
       assert.equal(count,[2,3,4,6][Math.min(tier,3)]);
       await useTerminal('desk','desk-tier-'+tier);
+      assert(await page.getByText('INFRASTRUCTURE',{exact:true}).and(page.locator('.desk-station-title')).isVisible());
+      assert(!(await page.locator('#mainNav [data-panel="infrastructure"]').isVisible()));
+      assert(await page.getByRole('button',{name:'Fleet',exact:true}).isVisible());
       await page.locator('[data-workspace-section="upgrades"]').click();
       assert(await page.locator('#panel-upgrades').isVisible());
       await page.keyboard.press('Escape');

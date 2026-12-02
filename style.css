@@ -9765,4 +9765,16 @@ body.office-monitor-mode .app-shell {
 }
 body.office-monitor-mode .ue-topbar{min-height:0!important}
 body.office-monitor-mode .mobile-terminal-status{display:none!important}
+.ue-brand-copy .desk-station-title{display:none}
+body.office-monitor-mode[data-workspace-panel="infrastructure"] :is(.ue-brand-mark,.empire-terminal-title,.ue-brand-copy span,#mainNav [data-panel="infrastructure"]){display:none!important}
+body.office-monitor-mode[data-workspace-panel="infrastructure"] .desk-station-title{display:block}
+body.office-monitor-mode[data-workspace-panel="infrastructure"] #workspaceSectionMenu.is-open {
+  width:100%;align-self:stretch;margin:0;padding:0;border:0;gap:6px;flex-basis:auto;
+}
+body.office-monitor-mode[data-workspace-panel="infrastructure"] .workspace-section-link {
+  min-height:39px;font-size:.78rem;
+}
+body.office-monitor-mode[data-workspace-panel="infrastructure"] .workspace-section-link.active {
+  color:white;background:var(--idle-primary);
+}
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}

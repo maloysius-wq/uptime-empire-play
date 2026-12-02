@@ -14,6 +14,7 @@
   const smooth = value => value * value * (3 - 2 * value);
   const WALL_PLACEMENT_FACES = ['back', 'left', 'front', 'right'];
   const CAMERA_PITCH_LIMIT = 1.48;
+  const DESK_KEYBOARD_X = 0.08;
   const LIGHTING_LEGACY_IDS = { 'pendant-light': 'lamp' };
   const LIGHT_FIXTURE_IDS = new Set(['lamp', 'corner-tube', 'duo-uplighter', 'halo-orb', 'flex-uplighter', 'ambient-pylon', 'task-lamp', 'focus-light-bar', 'lava-lamp']);
   const getDecorBaseId = id => {
@@ -4578,7 +4579,7 @@
             screen.position.set(x, y, baseZ + .031);
           }
           this.root.add(screen);
-          this.dynamicDisplays.push({ type: 'monitor', canvas, ctx, texture: tex, seed: Math.random() * 1000, screen, color, index: idx, nextFrameAt: 0, interval: 0.12, mode: idx % 6 });
+          this.dynamicDisplays.push({ type: 'monitor', row, canvas, ctx, texture: tex, seed: Math.random() * 1000, screen, color, index: idx, nextFrameAt: 0, interval: 0.12, mode: idx % 6 });
           idx += 1;
         }
       }
@@ -4593,11 +4594,11 @@
       if (keyboard) {
         // The embedded keyboard mesh is normalized with its lowest vertex at y=0.
         // A desk mat receives it slightly, rather than lifting the whole setup above the desk.
-        keyboard.position.set(0.08, keyboardBaseY, deskZ + 0.18);
+        keyboard.position.set(DESK_KEYBOARD_X, keyboardBaseY, deskZ + 0.18);
         this.root.add(keyboard);
       } else {
         const fallbackKeyboard = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.24), new THREE.MeshStandardMaterial({ color: 0x1b2127, roughness: 0.7 }));
-        fallbackKeyboard.position.set(0.08, keyboardBaseY + 0.015, deskZ + 0.18);
+        fallbackKeyboard.position.set(DESK_KEYBOARD_X, keyboardBaseY + 0.015, deskZ + 0.18);
         this.root.add(fallbackKeyboard);
       }
       const mouse = this.createMouseModel(0.11, 0.16, 0.055);
@@ -7227,8 +7228,18 @@
     }
 
     getTerminalScreen(kind) {
-      return kind === 'network' ? this.worldStations.find(station => station.id === 'network')?.screen
-        : this.dynamicDisplays.find(display => display.type === 'monitor' && display.index === 0)?.screen;
+      if (kind === 'network') return this.worldStations.find(station => station.id === 'network')?.screen;
+      let best;
+      let bestDistance = Infinity;
+      for (const {type, row, screen} of this.dynamicDisplays) {
+        if (type !== 'monitor' || row !== 0) continue;
+        const distance = Math.abs(screen.position.x - DESK_KEYBOARD_X);
+        if (distance < bestDistance - 1e-5 || (Math.abs(distance - bestDistance) <= 1e-5 && screen.position.x < best.position.x)) {
+          best = screen;
+          bestDistance = distance;
+        }
+      }
+      return best;
     }
 
     setActiveTerminalScreen(screen) {
