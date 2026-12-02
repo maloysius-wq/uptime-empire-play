@@ -9773,6 +9773,8 @@ body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) 
 body.office-monitor-mode .desk-station-title,body[data-office-terminal="noc"] #nocLog{display:block}
 body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) .app-main{grid-template-columns:minmax(0,1fr)!important}
 body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) .panel-stack{grid-column:1!important}
+body[data-office-terminal="network"] #networkFootprintCard{grid-column:1!important;grid-row:1!important}
+body[data-office-terminal="network"] .panel-stack{grid-row:2!important}
 body:is([data-office-terminal="missionBoard"],[data-office-terminal="noc"]) #panel-missions .mission-layout{grid-template-columns:minmax(0,1fr)!important}
 body:is([data-office-terminal="missionBoard"],[data-office-terminal="noc"]) #panel-missions>.section-head,
 body[data-office-terminal="missionBoard"] #panel-missions>.mission-top-grid{display:none!important}
@@ -9787,4 +9789,12 @@ body:is([data-office-terminal="desk"],[data-office-terminal="noc"]) .workspace-s
 }
 #nocLog summary{cursor:pointer;padding:10px 0}
 #nocLog .console-feed{max-height:220px;overflow:auto}
+body.office-computer-mode :is(.app-shell,.app-shell *) {
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--idle-accent) 62%,var(--idle-control)) var(--idle-control);
+}
+body.office-world-mode.mobile-office-controls-visible:not(.arcade-active,.wall-placement-mode,.world-utility-open) .office-3d-overlay:has(.office-3d-hint kbd) {
+  display:grid!important;position:absolute;inset:0;place-items:center;align-content:start;
+  padding:54vh 0 0;pointer-events:none;
+}
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}

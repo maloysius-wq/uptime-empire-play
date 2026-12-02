@@ -1990,18 +1990,26 @@
       }
     }
 
+    getInteractionTarget() {
+      const robot = this.onRobotInteract && this.getRobotDistance() < 1.65;
+      const arcade = this.onArcadeInteract && this.getArcadeDistance() < 2.35;
+      const computer = this.onComputerInteract && this.getDeskDistance() < 1.85;
+      const stations = this.onStationInteract ? this.getWorldStationsInReach() : [];
+      if (!robot && !arcade && !computer && !stations.length) return null;
+      const hit = this.getInteractionRayHit();
+      if (!hit) return null;
+      const station = this.getNearbyWorldStation(hit, stations);
+      if (station) return { type: 'station', station, label: 'Open ' + station.label };
+      for (let object = hit.object; object; object = object.parent) {
+        if (robot && object === this.floorBot?.mesh) return {type:'robot', label:'Configure floor bot'};
+        if (arcade && object.userData.interactionTarget === 'arcade') return {type:'arcade', label:'Play Uptime Arcade'};
+        if (computer && object.userData.interactionTarget === 'computer') return {type:'computer', label:'Use desk'};
+      }
+      return null;
+    }
+
     performNearbyInteraction() {
-      const robotDist = this.getRobotDistance();
-      const arcadeDist = this.getArcadeDistance();
-      const deskDist = this.getDeskDistance();
-      const station = this.getNearbyWorldStation();
-      const choices = [];
-      if (this.onArcadeInteract && arcadeDist < 2.2) choices.push({ type: 'arcade', dist: arcadeDist });
-      if (this.onRobotInteract && robotDist < 1.45) choices.push({ type: 'robot', dist: robotDist });
-      if (this.onComputerInteract && deskDist < 1.85) choices.push({ type: 'computer', dist: deskDist });
-      if (station && this.onStationInteract) choices.push({ type: 'station', dist: station.dist, station });
-      choices.sort((a, b) => Number(!!b.station?.requiresAim) - Number(!!a.station?.requiresAim) || a.dist - b.dist);
-      const choice = choices[0];
+      const choice = this.getInteractionTarget();
       if (choice?.type === 'arcade') {
         this.onArcadeInteract();
         return true;
@@ -2104,10 +2112,6 @@
     updateOverlay(extra = '') {
       if (!this.hintEl || !this.modeEl) return;
       this.updateMobileControlsVisibility();
-      const nearArcade = this.getArcadeDistance() < 2.05;
-      const nearRobot = this.getRobotDistance() < 1.45;
-      const nearDesk = this.getDeskDistance() < 1.85;
-      const nearbyStation = this.getNearbyWorldStation();
       const touchControl = !!(this.mobileControls.available && this.mobileControls.active);
       const manualActive = this.isManualControlActive();
       const modeLabel = this.moveMode ? 'Move Mode' : this.placementMode ? 'Placement Mode' : this.computerHold ? 'Desk Computer' : this.arcadeHold ? 'Arcade Hold' : (touchControl ? 'Touch Control' : this.pointerLocked ? 'Manual Control' : 'Manual Standby');
@@ -2149,27 +2153,10 @@
         this.setHint(`Desk computer open • press <strong>Esc</strong> to return to the office${botSpeechSuffix}`);
       } else if (this.arcadeHold) {
         this.setHint(`Arcade session paused here • press <strong>E</strong> to resume${botSpeechSuffix}`);
-      } else if (touchControl) {
-        const target = nearRobot && (!nearArcade || this.getRobotDistance() <= this.getArcadeDistance() + 0.15)
-          ? 'floor bot'
-          : nearArcade
-            ? 'Uptime Arcade'
-            : nearbyStation
-              ? nearbyStation.label
-            : nearDesk
-              ? 'desk computer'
-              : 'office';
-        this.setHint(`MOVE to walk, LOOK to aim, and USE near the ${target}${botSpeechSuffix}`);
-      } else if (this.pointerLocked && nearRobot && (!nearArcade || this.getRobotDistance() <= this.getArcadeDistance() + 0.15)) {
-        this.setHint(`<kbd>E</kbd> Configure floor bot${botSpeechSuffix}`);
-      } else if (this.pointerLocked && nearArcade) {
-        this.setHint(`<kbd>E</kbd> Play Uptime Arcade${botSpeechSuffix}`);
-      } else if (this.pointerLocked && nearbyStation) {
-        this.setHint(`<kbd>E</kbd> Open ${nearbyStation.label}${botSpeechSuffix}`);
-      } else if (this.pointerLocked && nearDesk) {
-        this.setHint(`<kbd>E</kbd> Use desk${botSpeechSuffix}`);
       } else {
-        this.setHint(`${this.pointerLocked ? 'WASD to move • mouse to look • Esc to release cursor • Desk opens the computer' : 'Click to enter the room • walk to the desk and press E for the computer'}${extra ? ` • ${extra}` : ''}${botSpeechSuffix}`);
+        const target = this.getInteractionTarget();
+        this.setHint(target ? `<kbd>${this.mobileControls.available ? 'USE' : 'E'}</kbd> ${target.label}`
+          : `${this.pointerLocked ? 'WASD to move • mouse to look • Esc to release cursor' : 'Click to enter the room'}${extra ? ` • ${extra}` : ''}${botSpeechSuffix}`);
       }
     }
 
@@ -4558,11 +4545,13 @@
           const usingUploadedShell = !!monitorShell;
           if (usingUploadedShell) {
             monitorShell.position.set(x, y, baseZ - 0.01);
+            monitorShell.userData.interactionTarget = 'computer';
             monitorShell.userData.isUploadedMonitorShell = true;
             this.root.add(monitorShell);
           } else {
             const monitor = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth, bodyHeight, 0.06), new THREE.MeshStandardMaterial({ color: 0x0f141c, roughness: 0.52 }));
             monitor.position.set(x, y, baseZ);
+            monitor.userData.interactionTarget = 'computer';
             monitor.castShadow = true;
             monitor.receiveShadow = true;
             this.root.add(monitor);
@@ -4576,6 +4565,7 @@
           const screenWidth = aperture?.width ?? spec.scale * 0.86;
           const screenHeight = aperture?.height ?? screenWidth / 1.6;
           const screen = new THREE.Mesh(new THREE.PlaneGeometry(screenWidth, screenHeight), new THREE.MeshStandardMaterial({ map: tex, emissive: color, emissiveIntensity: 0.24, side: THREE.DoubleSide }));
+          screen.userData.interactionTarget = 'computer';
           if (aperture) {
             screen.position.copy(monitorShell.position).add(aperture.center);
             screen.position.z += .0008;
@@ -4621,6 +4611,7 @@
       const THREE = this.THREE;
       const room = this.room;
       const holder = new THREE.Group();
+      holder.userData.interactionTarget = 'arcade';
       this.root.add(holder);
       const obstacleIndex = this.obstacles.length;
       const placementObstacleIndex = this.placementObstacles.length;
@@ -6021,10 +6012,11 @@
       }
       this.root.add(group);
       if (!opts.ghost && baseId === 'uplink-radio' && this.getPlacementValidity(safeZone, id, placement).valid) {
+        group.userData.interactionStation = 'uplinkRadio';
         this.registerWorldStation({
           id: 'uplinkRadio', label: 'Uplink Radio', decorId: id,
           x: pos.x, y: pos.y + spec.h / 2, z: pos.z,
-          yaw: pos.rotationY || 0, radius: 0.85, requiresAim: true
+          yaw: pos.rotationY || 0, radius: 0.85
         });
       }
       return group;
@@ -6265,7 +6257,10 @@
       this.dynamicDisplays.push({ type, title, canvas, ctx, texture, screen, seed: Math.random() * 1000, nextFrameAt: 0, interval: 0.16 });
       const savedPlacement = placement || this.getWorldOperationsFixturePlacement(id);
       this.registerSelectableDecor(group, { id, zone: 'wall', placement: Object.assign({}, savedPlacement) });
-      if (interactive) this.registerWorldStation({ id, label, x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, radius: 1.52, screen });
+      if (interactive) {
+        group.userData.interactionStation = id;
+        this.registerWorldStation({ id, label, x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, radius: 1.65, screen });
+      }
       return group;
     }
 
@@ -7340,32 +7335,39 @@
       return Math.hypot(this.player.x - target.x, this.player.z - target.z);
     }
 
-    getNearbyWorldStation() {
-      let closest = null;
-      (this.worldStations || []).forEach(station => {
-        const dist = Math.hypot(this.player.x - station.x, this.player.z - station.z);
-        if (dist > (station.radius || 1.35)) return;
-        if (station.requiresAim && !this.isWorldStationTargeted(station)) return;
-        if (!closest || station.requiresAim && !closest.requiresAim || station.requiresAim === closest.requiresAim && dist < closest.dist) closest = Object.assign({ dist }, station);
-      });
-      return closest;
+    getWorldStationsInReach() {
+      return (this.worldStations || []).filter(station =>
+        Math.hypot(this.player.x - station.x, this.player.z - station.z) <= (station.radius || 1.35));
     }
 
-    isWorldStationTargeted(station) {
-      if (!station.decorId || !this.camera || !this.root || !this.THREE?.Raycaster) return false;
+    getNearbyWorldStation(hit, stations = this.getWorldStationsInReach()) {
+      if (!stations.length) return null;
+      if (hit === undefined) hit = this.getInteractionRayHit();
+      for (let object = hit?.object; object; object = object.parent) {
+        const id = object.userData.interactionStation;
+        if (id) return stations.find(station => station.id === id) || null;
+      }
+      return null;
+    }
+
+    getInteractionRayHit() {
+      if (!this.camera || !this.root || !this.THREE?.Raycaster) return null;
       if (!this._stationRaycaster) this._stationRaycaster = new this.THREE.Raycaster();
       this.camera.updateMatrixWorld(true);
       this.root.updateMatrixWorld(true);
       this._stationRaycaster.setFromCamera(new this.THREE.Vector2(0, 0), this.camera);
-      const hit = this._stationRaycaster.intersectObjects(this.root.children, true).find(entry => {
-        const mesh = entry.object;
-        if (!mesh.isMesh || mesh.userData.isDecorMoveHitbox) return false;
-        let parent = mesh;
-        while (parent) { if (!parent.visible || parent === this.placementMode?.ghost) return false; parent = parent.parent; }
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        return materials.some(material => material?.visible !== false && (!material?.transparent || material.opacity > 0.05));
-      });
-      return this.getDecorMoveTargetFromObject(hit?.object)?.id === station.decorId;
+      this._stationRaycaster.far = 4;
+      const meshes = [];
+      const visit = object => {
+        if (!object.visible || object === this.placementMode?.ghost || object.userData.customFloorTiles) return;
+        if (object.isMesh && !object.userData.isDecorMoveHitbox) meshes.push(object);
+        object.children.forEach(visit);
+      };
+      this.root.children.forEach(visit);
+      return this._stationRaycaster.intersectObjects(meshes, false).find(({object,face}) => {
+        const material=Array.isArray(object.material) ? object.material[face?.materialIndex ?? 0] : object.material;
+        return material && material.visible !== false && (!material.transparent || material.opacity > .05);
+      }) || null;
     }
 
     getArcadeDistance() {

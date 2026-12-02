@@ -95,6 +95,15 @@ try {
         if(office.collides(x,z))throw new Error(kind+' approach is obstructed');
         Object.assign(office.player,{x,z,yaw:s.yaw+1.1,pitch:0});
       }
+      const camera=office.camera, target=office.getTerminalScreen(kind).getWorldPosition(new office.THREE.Vector3());
+      camera.position.set(office.player.x,office.player.y,office.player.z);
+      camera.lookAt(target);
+      const aim=new office.THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
+      Object.assign(office.player,{yaw:aim.y,pitch:aim.x,bob:0});
+      office.updateOverlay();
+      const choice=office.getInteractionTarget();
+      if(!choice || (kind==='desk'?choice.type!=='computer':choice.station?.id!==kind) || !office.hintEl.textContent.includes(choice.label))
+        throw new Error('Prompt did not select aimed '+kind);
     },kind);
     await page.keyboard.press('e');
     await page.waitForFunction(kind=>UptimeEmpireUI.terminalKind===kind&&document.body.classList.contains('office-monitor-mode')&&!UptimeEmpireUI.office3D.computerTransition,kind);
@@ -205,6 +214,20 @@ try {
   await page.getByRole('button',{name:/more capacity.*Uplink Map/}).first().click();
   await waitForWalking();
   await useTerminal('network');
+  const regionCard=page.locator('#regionsList [data-region-card]').first();
+  assert(await regionCard.isVisible());
+  assert(await regionCard.evaluate(card=>card.getBoundingClientRect().width>200),'Uplink location list needs usable width');
+  const scrollColors=await page.evaluate(()=>{
+    const state=UptimeEmpire.state, last=state.uiSkin;
+    const colors=UptimeEmpireData.uiSkinDefs.map(skin=>{
+      state.uiSkin=skin.id;
+      UptimeEmpireUI.syncUiSkin();
+      return getComputedStyle(document.querySelector('.panel-stack')).scrollbarColor;
+    });
+    state.uiSkin=last;UptimeEmpireUI.syncUiSkin();
+    return colors;
+  });
+  assert(!scrollColors.includes('auto')&&new Set(scrollColors).size===scrollColors.length,'scrollbar colors follow each skin');
   assert(!(await page.locator('#mainNav [data-panel="infrastructure"]').isVisible()));
   const capacity=await page.evaluate(()=>UptimeEmpire.getTotalCapacity());
   await page.locator('#panel-regions [data-action="expand-region"].can-afford').first().click();
