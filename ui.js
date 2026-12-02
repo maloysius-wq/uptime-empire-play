@@ -18,7 +18,8 @@
     'ops-workbench': 'floor', 'sidecar-table': 'floor', 'display-shelf': 'floor', 'lab-shelving': 'floor'
   };
   const WORLD_OPERATION_FIXTURES = {
-    loanAgreement: { id: 'loanAgreement', name: 'Original Loan Agreement', zone: 'wall' },
+    loanAgreement: { id: 'loanAgreement', name: 'Founder Office', zone: 'wall' },
+    noc: { id: 'noc', name: 'NOC Display', zone: 'wall' },
     missionBoard: { id: 'missionBoard', name: 'Mission Board', zone: 'wall' },
     network: { id: 'network', name: 'Uplink Map', zone: 'wall' },
     founderRelay: { id: 'founderRelay', name: 'Founder\'s Relay', zone: 'wall' }
@@ -218,6 +219,14 @@ const WORKSPACE_SECTION_DEFS = {
     { id: 'skins', label: 'Interface skins', panels: ['panel-skins'] },
     { id: 'achievements', label: 'Achievements', panels: ['panel-achievements'] }
   ]
+};
+
+const OFFICE_TERMINALS = {
+  desk: { panels: ['infrastructure'], section: 'fleet', title: 'Infrastructure' },
+  network: { panels: ['network'], section: 'regions', title: 'Uplink Map' },
+  missionBoard: { panels: ['people'], section: 'operations', peopleSections: ['operations'], title: 'Mission Board', focus: 'dispatch' },
+  noc: { panels: ['people'], section: 'operations', peopleSections: ['operations','staff'], title: 'NOC Operations', focus: 'incidents' },
+  loanAgreement: { panels: ['command','progress'], section: 'overview', title: 'Founder Office' }
 };
 
 
@@ -650,6 +659,10 @@ const WORKSPACE_SECTION_DEFS = {
       document.addEventListener('click', e => {
         const commandJump = e.target.closest('[data-command-panel]');
         if (commandJump) {
+          if (commandJump.dataset.officeDestination) {
+            this.pointToOfficeStation(commandJump.dataset.officeDestination);
+            return;
+          }
           this.primeAudio();
           this.playSound('ui');
           this.app.changePanel(commandJump.dataset.commandPanel);
@@ -900,7 +913,7 @@ const WORKSPACE_SECTION_DEFS = {
 
       this.els.missionList.addEventListener('click', e => {
         const btn = e.target.closest('button[data-action="start-mission"]');
-        if (!btn) return;
+        if (!btn || (this.office3D && this.terminalKind !== 'missionBoard')) return;
         const result = this.app.startQuest(btn.dataset.id);
         if (result.ok) {
           this.toast('Mission dispatched.');
@@ -916,7 +929,7 @@ const WORKSPACE_SECTION_DEFS = {
 
       this.els.incidentList.addEventListener('click', e => {
         const btn = e.target.closest('button[data-action="respond-incident"]');
-        if (!btn) return;
+        if (!btn || (this.office3D && this.terminalKind !== 'noc')) return;
         const result = this.app.respondToIncident(btn.dataset.id, btn.dataset.strategy || 'contain');
         if (result.ok) {
           const actionLabel = result.strategy === 'trace' ? 'Signal trace running.' : result.strategy === 'reroute' ? 'Traffic rerouted.' : 'Response team dispatched.';
@@ -1328,6 +1341,19 @@ const WORKSPACE_SECTION_DEFS = {
         for(const name of ['left','top','width','height','scale']) this.els.appShell.style.removeProperty('--monitor-'+name);
       }
       document.body.classList.toggle('office-monitor-mode', mounted);
+      if (mounted) {
+        document.body.dataset.officeTerminal = this.terminalKind;
+        document.getElementById('officeStationTitle').textContent = OFFICE_TERMINALS[this.terminalKind].title.toUpperCase();
+      } else delete document.body.dataset.officeTerminal;
+      const consoleShell = this.els.consoleFeed?.parentElement;
+      if (mounted && this.terminalKind === 'noc' && consoleShell && !this.consoleShellAnchor) {
+        this.consoleShellAnchor = document.createComment('operations log mount');
+        consoleShell.before(this.consoleShellAnchor);
+        document.getElementById('nocLog').append(consoleShell);
+      } else if ((!mounted || this.terminalKind !== 'noc') && this.consoleShellAnchor) {
+        this.consoleShellAnchor.replaceWith(consoleShell);
+        this.consoleShellAnchor = null;
+      }
       document.body.classList.toggle('office-computer-mode', computerOpen);
       document.body.classList.toggle('office-world-mode', !computerOpen);
       document.body.classList.toggle('mobile-terminal-app-open', computerOpen && !!this.mobileTerminalView);
@@ -1409,17 +1435,23 @@ const WORKSPACE_SECTION_DEFS = {
         this.terminalReady = true;
         this.syncComputerMode();
         this.renderAll();
+        if (this.terminalKind === 'noc' && this.pendingOfficeIncident) {
+          const incidentId=this.pendingOfficeIncident;
+          this.pendingOfficeIncident=null;
+          requestAnimationFrame(()=>this.focusIncidentCard(incidentId));
+        }
       };
       if (shouldStageDeskZoom) {
         this.office3D.enterComputerView({ exitAtDesk: !!options.forceDeskView, terminal: this.terminalKind, onComplete: finishOpen, duration: 0.52 });
       }
       this.computerOpen = true;
       this.computerOpenFromWorldStation = !!options.worldStation;
-      this.setOperationsFocus(options.worldStation?.id === 'missionBoard' ? 'dispatch' : ['noc', 'incidentBoard'].includes(options.worldStation?.id) ? 'incidents' : 'all');
+      const terminal = OFFICE_TERMINALS[this.terminalKind];
+      this.setOperationsFocus(terminal?.focus || 'all');
       this.mobileTerminalView = '';
-      if (this.terminalKind) {
-        this.app.state.currentPanel = this.terminalKind === 'desk' ? 'infrastructure' : 'network';
-        this.app.state.currentWorkspaceSection = this.terminalKind === 'desk' ? 'fleet' : 'regions';
+      if (terminal) {
+        this.app.state.currentPanel = terminal.panels[0];
+        this.app.state.currentWorkspaceSection = terminal.section;
       }
       if (options.panel) this.app.state.currentPanel = options.panel;
 
@@ -1459,14 +1491,14 @@ const WORKSPACE_SECTION_DEFS = {
       };
       if (returnToStation) {
         if (resumeControl) requestAnimationFrame(resumeAfterZoom);
-      } else if (this.office3D && this.office3D.releaseComputerView) this.office3D.releaseComputerView(true, { station: wasMonitor === 'network', onComplete: resumeAfterZoom, duration: 0.44 });
+      } else if (this.office3D && this.office3D.releaseComputerView) this.office3D.releaseComputerView(true, { station: !!wasMonitor && wasMonitor !== 'desk', onComplete: resumeAfterZoom, duration: 0.44 });
       else if (resumeControl) requestAnimationFrame(resumeAfterZoom);
       this.renderAll();
       this.toast('Back in the office.');
     },
 
     setOperationsFocus(focus = 'all') {
-      const selected = ['dispatch', 'incidents'].includes(focus) ? focus : 'all';
+      const selected = OFFICE_TERMINALS[this.terminalKind]?.focus || (['dispatch', 'incidents'].includes(focus) ? focus : 'all');
       const panel = document.getElementById('panel-missions');
       if (!panel) return;
       panel.dataset.operationsFocus = selected;
@@ -1480,10 +1512,6 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     openWorldStation(station = {}) {
-      if (station.id === 'network') {
-        this.openDeskComputer({ panel: 'network', terminal: 'network', worldStation: station });
-        return;
-      }
       if (station.id === 'uplinkRadio') {
         this.openWorldUtility('settings');
         document.querySelector('[data-deck="audio"]')?.click();
@@ -1491,15 +1519,14 @@ const WORKSPACE_SECTION_DEFS = {
         this.els.radioControls?.querySelector('select')?.focus();
         return;
       }
-      const routes = {
-        noc: { panel: 'people', section: 'operations', label: 'NOC Operations' },
-        missionBoard: { panel: 'people', section: 'operations', label: 'Mission Board' },
-        incidentBoard: { panel: 'people', section: 'operations', label: 'Incident Board' }
-      };
-      const route = routes[station.id] || routes.noc;
-      this.app.changePanel(route.panel);
-      if (route.section) this.app.changeWorkspaceSection(route.section);
-      this.openDeskComputer({ panel: route.panel, skipDeskZoom: true, worldStation: Object.assign({}, station, { label: route.label }) });
+      if (OFFICE_TERMINALS[station.id]) this.openDeskComputer({ terminal: station.id, worldStation: station });
+    },
+
+    pointToOfficeStation(kind) {
+      const terminal=OFFICE_TERMINALS[kind];
+      if(!terminal)return;
+      if(this.computerOpen)this.closeDeskComputer();
+      this.toast(kind==='desk'?'Use the desk monitor to manage infrastructure.':`Walk to ${terminal.title} and use its screen.`);
     },
 
     syncWorldUtility() {
@@ -1683,6 +1710,16 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     openIncidentCenter(incidentId = null) {
+      if (this.office3D && !this.managementQA) {
+        if (this.terminalKind === 'noc') {
+          this.app.changeWorkspaceSection('operations');
+          if(incidentId)requestAnimationFrame(()=>this.focusIncidentCard(incidentId));
+        } else {
+          this.pendingOfficeIncident=incidentId;
+          this.pointToOfficeStation('noc');
+        }
+        return;
+      }
       this.openDeskComputer({ panel: 'people', suiteTab: 'console', forceDeskView: true });
       this.app.changePanel('people');
       if (!incidentId) {
@@ -1758,14 +1795,15 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     renderPanels() {
-      const allowed = this.terminalKind ? [this.terminalKind === 'desk' ? 'infrastructure' : 'network']
-        : this.computerOpen && !this.managementQA && this.office3D ? ['command','people','progress'] : null;
+      const terminal = OFFICE_TERMINALS[this.terminalKind];
+      const allowed = terminal?.panels;
       if (allowed && !allowed.includes(this.app.state.currentPanel)) {
         this.app.state.currentPanel = allowed[0];
         this.app.state.currentWorkspaceSection = WORKSPACE_SECTION_DEFS[allowed[0]][0].id;
       }
       document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
-      const sections = WORKSPACE_SECTION_DEFS[this.app.state.currentPanel] || WORKSPACE_SECTION_DEFS.command;
+      let sections = WORKSPACE_SECTION_DEFS[this.app.state.currentPanel] || WORKSPACE_SECTION_DEFS.command;
+      if (this.app.state.currentPanel === 'people' && terminal?.peopleSections) sections=sections.filter(section=>terminal.peopleSections.includes(section.id));
       const activeSection = sections.find(section => section.id === this.app.state.currentWorkspaceSection) || sections[0];
       document.body.dataset.workspacePanel = this.app.state.currentPanel;
       document.body.dataset.workspaceSection = activeSection.id;
@@ -2463,11 +2501,18 @@ const WORKSPACE_SECTION_DEFS = {
       }
 
       if (actions.length < 3) actions.push({ eyebrow: 'Capacity planning', title: 'Review the network', detail: 'Region expansion is the cleanest route past a capacity wall.', panel: 'network', label: 'Open network' });
-      this.els.commandActionList.innerHTML = actions.slice(0, 3).map(action => `
+      this.els.commandActionList.innerHTML = actions.slice(0, 3).map(action => {
+        const destination = action.panel === 'infrastructure' ? 'desk'
+          : action.panel === 'network' ? 'network'
+          : action.panel === 'people' ? (state.activeIncidents.length ? 'noc' : 'missionBoard') : '';
+        const stationLink = this.terminalKind && destination;
+        const label = stationLink ? `Go to ${destination === 'desk' ? 'desk' : OFFICE_TERMINALS[destination].title}` : action.label;
+        return `
         <article class="command-action-row">
           <div><span class="action-eyebrow">${action.eyebrow}</span><strong>${action.title}</strong><p>${action.detail}</p></div>
-          <button class="soft-btn small" type="button" data-command-panel="${action.panel}">${action.label}</button>
-        </article>`).join('');
+          <button class="soft-btn small" type="button" data-command-panel="${action.panel}"${stationLink ? ` data-office-destination="${destination}"` : ''}>${label}</button>
+        </article>`;
+      }).join('');
     },
 
     renderUiSkins() {
@@ -6238,9 +6283,8 @@ const WORKSPACE_SECTION_DEFS = {
         if (this.worldUtilityOpen && this.currentWorldUtility === 'shop' && !this.els.shopList.contains(document.activeElement)) this.renderShop();
         if (this.app.state.currentSuiteTab === 'console') this.renderConsole();
         if (this.app.state.currentPanel === 'people') {
-          this.renderMissions();
           this.updateMissionsLive(force);
-          this.renderStaff();
+          if(this.app.state.currentWorkspaceSection==='staff')this.renderStaff();
         }
         if (this.app.state.currentPanel === 'infrastructure') {
           this.updateOpsLive(force);

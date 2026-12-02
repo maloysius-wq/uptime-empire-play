@@ -9765,16 +9765,26 @@ body.office-monitor-mode .app-shell {
 }
 body.office-monitor-mode .ue-topbar{min-height:0!important}
 body.office-monitor-mode .mobile-terminal-status{display:none!important}
-.ue-brand-copy .desk-station-title{display:none}
-body.office-monitor-mode[data-workspace-panel="infrastructure"] :is(.ue-brand-mark,.empire-terminal-title,.ue-brand-copy span,#mainNav [data-panel="infrastructure"]){display:none!important}
-body.office-monitor-mode[data-workspace-panel="infrastructure"] .desk-station-title{display:block}
-body.office-monitor-mode[data-workspace-panel="infrastructure"] #workspaceSectionMenu.is-open {
+.ue-brand-copy .desk-station-title,#nocLog{display:none}
+body.office-monitor-mode :is(.ue-brand-mark,.empire-terminal-title,.ue-brand-copy span,#terminalDock,.operations-focus-controls),
+body[data-office-terminal="desk"] #mainNav [data-panel="infrastructure"],
+body[data-office-terminal="noc"] :is(#mainNav [data-panel="people"],#staffManagersCard),
+body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) #mainNav{display:none!important}
+body.office-monitor-mode .desk-station-title,body[data-office-terminal="noc"] #nocLog{display:block}
+body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) .app-main{grid-template-columns:minmax(0,1fr)!important}
+body:is([data-office-terminal="missionBoard"],[data-office-terminal="network"]) .panel-stack{grid-column:1!important}
+body:is([data-office-terminal="missionBoard"],[data-office-terminal="noc"]) #panel-missions .mission-layout{grid-template-columns:minmax(0,1fr)!important}
+body:is([data-office-terminal="missionBoard"],[data-office-terminal="noc"]) #panel-missions>.section-head,
+body[data-office-terminal="missionBoard"] #panel-missions>.mission-top-grid{display:none!important}
+body:is([data-office-terminal="desk"],[data-office-terminal="noc"]) #workspaceSectionMenu.is-open {
   width:100%;align-self:stretch;margin:0;padding:0;border:0;gap:6px;flex-basis:auto;
 }
-body.office-monitor-mode[data-workspace-panel="infrastructure"] .workspace-section-link {
+body:is([data-office-terminal="desk"],[data-office-terminal="noc"]) .workspace-section-link {
   min-height:39px;font-size:.78rem;
 }
-body.office-monitor-mode[data-workspace-panel="infrastructure"] .workspace-section-link.active {
+body:is([data-office-terminal="desk"],[data-office-terminal="noc"]) .workspace-section-link.active {
   color:white;background:var(--idle-primary);
 }
+#nocLog summary{cursor:pointer;padding:10px 0}
+#nocLog .console-feed{max-height:220px;overflow:auto}
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}

@@ -34,7 +34,8 @@ try {
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
   const layoutCheck = !!process.env.UPTIME_MONITOR_LAYOUTS;
-  for (const name of process.env.UPTIME_TERMINALS_ONLY || layoutCheck ? [] : ['Shop','Settings','Suite']) {
+  const stationCheck = !!process.env.UPTIME_STATIONS_ONLY;
+  for (const name of process.env.UPTIME_TERMINALS_ONLY || layoutCheck || stationCheck ? [] : ['Shop','Settings','Suite']) {
     await page.keyboard.press('Tab');
     assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
@@ -89,8 +90,10 @@ try {
       const office=UptimeEmpireUI.office3D;
       if(kind==='desk') Object.assign(office.player,office.getDeskExitPose(),{yaw:1.3});
       else {
-        const s=office.worldStations.find(s=>s.id==='network');
-        Object.assign(office.player,{x:s.x+Math.sin(s.yaw)*.9,z:s.z+Math.cos(s.yaw)*.9,yaw:s.yaw+1.1,pitch:0});
+        const s=office.worldStations.find(s=>s.id===kind);
+        const x=s.x+Math.sin(s.yaw)*.9,z=s.z+Math.cos(s.yaw)*.9;
+        if(office.collides(x,z))throw new Error(kind+' approach is obstructed');
+        Object.assign(office.player,{x,z,yaw:s.yaw+1.1,pitch:0});
       }
     },kind);
     await page.keyboard.press('e');
@@ -109,7 +112,52 @@ try {
     await page.screenshot({path:resolve(output,'terminal-'+label+'.png')});
   };
   const waitForWalking=()=>page.waitForFunction(()=>!UptimeEmpireUI.computerOpen&&!UptimeEmpireUI.office3D.computerHold);
-  if (layoutCheck) {
+  if (stationCheck) {
+    assert(await page.evaluate(()=>!UptimeEmpireUI.office3D.worldStations.some(s=>s.id==='founderRelay')));
+    await useTerminal('missionBoard');
+    assert(await page.locator('#missionList').isVisible());
+    assert(!(await page.locator('#incidentList').isVisible()));
+    await page.evaluate(()=>{
+      const app=UptimeEmpire;app.state.credits=1000;
+      app.buyGenerator('home');
+      if(!app.hireManager('home').ok)throw new Error('could not unlock starter mission');
+      app.renderAll();
+    });
+    await page.locator('#missionList [data-action="start-mission"].can-afford').first().click();
+    assert(await page.evaluate(()=>UptimeEmpire.state.activeMissions.length===1));
+    await page.screenshot({path:resolve(output,'terminal-missionBoard.png')});
+    await page.keyboard.press('Escape');
+    await waitForWalking();
+    await page.evaluate(()=>{
+      const app=UptimeEmpire;
+      app.state.activeIncidents.push({uid:'qa-station',typeId:'qa-station',name:'Station QA',icon:'!',desc:'Test incident',severity:1,remaining:120,total:120,penalties:{}});
+      app.renderAll();
+    });
+    await useTerminal('noc');
+    assert(!(await page.locator('#missionList').isVisible()));
+    await page.locator('#nocLog summary').click();
+    assert(await page.locator('#nocLog #consoleFeed').isVisible());
+    const before=await page.evaluate(()=>UptimeEmpire.state.activeIncidents.find(i=>i.uid==='qa-station').remaining);
+    await page.locator('[data-action="respond-incident"][data-id="qa-station"]').click();
+    assert(await page.evaluate(before=>(UptimeEmpire.state.activeIncidents.find(i=>i.uid==='qa-station')?.remaining??0)<=before-11,before));
+    await page.getByRole('button',{name:'Team roster',exact:true}).click();
+    assert(await page.locator('#specialistList').isVisible());
+    assert(!(await page.locator('#managerList').isVisible()));
+    await page.keyboard.press('Escape');
+    await waitForWalking();
+    await useTerminal('loanAgreement','founder');
+    assert(!(await page.locator('#mainNav [data-panel="people"]').isVisible()));
+    assert(!(await page.locator('#terminalDock').isVisible()));
+    await page.locator('#debtPaymentAmount').fill('1');
+    await page.locator('[data-action="repay-debt"][data-amount="custom"]').click();
+    assert(await page.evaluate(()=>UptimeEmpire.getDebtStatus().paid===1));
+    await page.locator('#mainNav [data-panel="progress"]').click();
+    assert(await page.locator('#panel-overhaul').isVisible());
+    await page.keyboard.press('Escape');
+    await waitForWalking();
+    assert.deepEqual(errors,[]);
+    console.log('Founder, NOC and Mission Board passed screen alignment, exclusivity and live actions.');
+  } else if (layoutCheck) {
     const tiers = await page.evaluate(()=>UptimeEmpireData.officeSuiteDefs.length);
     for (let tier=0;tier<tiers;tier++) {
       const count=await page.evaluate(tier=>{

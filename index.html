@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=408b4d0cc473" />
+  <link rel="stylesheet" href="style.css?v=0da7d79731a2" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -84,7 +84,7 @@
         <div class="ue-brand">
           <div class="ue-brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
           <div class="ue-brand-copy">
-            <strong class="desk-station-title">INFRASTRUCTURE</strong>
+            <strong class="desk-station-title" id="officeStationTitle">INFRASTRUCTURE</strong>
             <strong class="empire-terminal-title">UPTIME EMPIRE</strong>
             <span>Founder console / Shed 01</span>
           </div>
@@ -202,14 +202,15 @@
           <div class="split-stack mission-layout">
             <div class="card section-card incident-monitor-card">
               <div class="mini-head">
-                <h3>Incident Monitor</h3>
+              <h3>Incident Monitor</h3>
                 <p class="muted">Nothing apocalyptic. Just enough trouble to keep the NOC awake.</p>
               </div>
               <div id="incidentList" class="mini-stack"></div>
+              <details id="nocLog"><summary>Live operations log</summary></details>
             </div>
             <div class="card section-card mission-board-card">
               <div class="mini-head">
-                <h3>Quest Board</h3>
+                <h3>Mission Board</h3>
                 <p class="muted">Allocate mission teams for money, research, protection buffs, and IP fragments.</p>
               </div>
               <div id="missionList" class="mini-stack"></div>
@@ -271,7 +272,7 @@
             </div>
           </div>
           <div class="split-stack triple-stack">
-            <div class="card section-card">
+            <div class="card section-card" id="staffManagersCard">
               <div class="mini-head">
                 <h3>Managers</h3>
                 <p class="muted">One per generator, automatic cycles for this run.</p>
@@ -608,7 +609,7 @@
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=f8ab1e434792"></script>
+  <script src="office3d.js?v=cc21ec4df85a"></script>
   <script>
     (() => {
       // Save migration and the radio menu need station metadata before audio is requested.
@@ -664,7 +665,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=0f9b389dfddd"></script>
+  <script src="ui.js?v=2312800294fa"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

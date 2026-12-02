@@ -32,8 +32,12 @@
   };
   const WORLD_OPERATION_DISPLAY_DEFS = {
     loanAgreement: {
-      id: 'loanAgreement', type: 'debtKeepsake', title: 'ORIGINAL LOAN AGREEMENT', width: 0.82, height: 0.36,
-      interactive: false, label: 'Original Loan Agreement', defaultPlacement: { x: 0.28, y: 0.54, face: 'left' }
+      id: 'loanAgreement', type: 'debtKeepsake', title: 'ORIGINAL LOAN AGREEMENT', width: 1.16, height: 0.74,
+      interactive: true, label: 'Founder Office', defaultPlacement: { x: 0.28, y: 0.54, face: 'left' }
+    },
+    noc: {
+      id: 'noc', type: 'noc', title: 'NOC OPERATIONS', width: 1.24, height: 0.82,
+      interactive: true, label: 'NOC Display', defaultPlacement: { x: 0.58, y: 0.42, face: 'left' }
     },
     missionBoard: {
       id: 'missionBoard', type: 'missionBoard', title: 'MISSION BOARD', width: 1.24, height: 0.82,
@@ -4716,6 +4720,11 @@
         const stamp = app?.state?.campaignGoals?.['debt-free'];
         const date = typeof stamp === 'number' && stamp > 1 ? new Date(stamp).toLocaleDateString() : '';
         ctx.font = '22px monospace'; ctx.fillText((debt.paid || 0).toLocaleString() + ' CC received' + (date ? '  /  ' + date : ''), 32, 270);
+        if (h >= 400) {
+          ctx.fillStyle = '#382e25';
+          ctx.font = 'bold 28px monospace';
+          ctx.fillText('FOUNDER OFFICE', 32, h - 60);
+        }
       }
       texture.needsUpdate = true;
     }
@@ -5188,12 +5197,6 @@
         this.registerSelectableDecor(group, { id, zone: 'wall', placement: Object.assign({}, placement) });
       }
       this.root.add(group);
-      if (!opts.ghost && id === 'wall-monitor') {
-        this.registerWorldStation({ id: 'noc', label: 'NOC Display', x: group.position.x, y: group.position.y, z: group.position.z, yaw: pos.rotationY || 0, radius: 1.42 });
-      }
-      if (!opts.ghost && id === 'incident-board') {
-        this.registerWorldStation({ id: 'incidentBoard', label: 'Incident Board', x: group.position.x, y: group.position.y, z: group.position.z, yaw: pos.rotationY || 0, radius: 1.35 });
-      }
       return group;
     }
 
@@ -6238,7 +6241,7 @@
       const bevel = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, height + 0.06, 0.030), new THREE.MeshStandardMaterial({ color: 0x274354, metalness: 0.48, roughness: 0.30, emissive: 0x14384b, emissiveIntensity: 0.22 }));
       bevel.position.z = 0.037;
       group.add(bevel);
-      const canvas = type === 'debtKeepsake' ? makeCanvas(768, 312) : makeCanvas(1024, 512);
+      const canvas = type === 'debtKeepsake' ? makeCanvas(768, 490) : makeCanvas(1024, 512);
       const ctx = canvas.getContext('2d');
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace || texture.colorSpace;
@@ -7228,7 +7231,7 @@
     }
 
     getTerminalScreen(kind) {
-      if (kind === 'network') return this.worldStations.find(station => station.id === 'network')?.screen;
+      if (kind !== 'desk') return this.worldStations.find(station => station.id === kind)?.screen;
       let best;
       let bestDistance = Infinity;
       for (const {type, row, screen} of this.dynamicDisplays) {
