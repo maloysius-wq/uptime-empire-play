@@ -1902,6 +1902,7 @@
         if (this.onArcadeInput({ type: event.type, key, event }) !== false) event.preventDefault();
         return;
       }
+      if (this.computerHold) return;
       const canUseFloorplan = !!this.moveMode || this.normalizePlacementZone(this.placementMode?.zone || 'wall') === 'floor';
       if ((this.placementMode || this.moveMode) && canUseFloorplan && event.type === 'keydown' && key === 'p') {
         this.toggleTopDownEditView();
@@ -2007,7 +2008,6 @@
         return true;
       }
       if (choice?.type === 'computer') {
-        this.enterComputerView();
         this.onComputerInteract();
         return true;
       }
@@ -6245,7 +6245,7 @@
       this.dynamicDisplays.push({ type, title, canvas, ctx, texture, screen, seed: Math.random() * 1000, nextFrameAt: 0, interval: 0.16 });
       const savedPlacement = placement || this.getWorldOperationsFixturePlacement(id);
       this.registerSelectableDecor(group, { id, zone: 'wall', placement: Object.assign({}, savedPlacement) });
-      if (interactive) this.registerWorldStation({ id, label, x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, radius: 1.52 });
+      if (interactive) this.registerWorldStation({ id, label, x: group.position.x, y: group.position.y, z: group.position.z, yaw: group.rotation.y, radius: 1.52, screen });
       return group;
     }
 
@@ -7210,6 +7210,33 @@
       };
     }
 
+    getTerminalScreen(kind) {
+      return kind === 'network' ? this.worldStations.find(station => station.id === 'network')?.screen
+        : this.dynamicDisplays.find(display => display.type === 'monitor' && display.index === 0)?.screen;
+    }
+
+    getTerminalPose(kind) {
+      const screen = this.getTerminalScreen(kind);
+      if (!screen) return null;
+      const T = this.THREE, center = screen.getWorldPosition(new T.Vector3());
+      const front = new T.Vector3(0,0,1).applyQuaternion(screen.getWorldQuaternion(new T.Quaternion()));
+      const {width,height} = screen.geometry.parameters;
+      const halfFov = T.MathUtils.degToRad(this.camera.fov / 2);
+      const distance = Math.max(height / .82, width / (.84 * this.camera.aspect)) / (2 * Math.tan(halfFov));
+      center.addScaledVector(front,distance);
+      return {x:center.x,y:center.y,z:center.z,yaw:Math.atan2(front.x,front.z),pitch:0};
+    }
+
+    getTerminalBounds(kind) {
+      const screen = this.getTerminalScreen(kind);
+      if (!screen) return null;
+      const {width,height} = screen.geometry.parameters, rect = this.canvas.getBoundingClientRect(), T=this.THREE;
+      this.camera.updateMatrixWorld();
+      const corners=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,y])=>screen.localToWorld(new T.Vector3(x*width/2,y*height/2,0)).project(this.camera));
+      const xs=corners.map(p=>rect.left+(1+p.x)*rect.width/2),ys=corners.map(p=>rect.top+(1-p.y)*rect.height/2);
+      return {left:Math.min(...xs),top:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)};
+    }
+
     enterComputerView(options = {}) {
       const target = this.computerInteractive?.position || { x: this.player.x, z: this.player.z };
       const lookYaw = Number.isFinite(this.computerInteractive?.yaw) ? this.computerInteractive.yaw : 0;
@@ -7223,14 +7250,14 @@
         walkPhase: this.player.walkPhase
       };
       this.computerHold = true;
-      document.exitPointerLock?.();
-      this.pointerLocked = false;
+      this.releaseManualControl();
       const zoomDistance = 0.18;
       const zoomX = target.x - Math.sin(lookYaw) * zoomDistance;
       const zoomZ = target.z - Math.cos(lookYaw) * zoomDistance;
+      const terminalPose = options.terminal ? this.getTerminalPose(options.terminal) : null;
       this.computerTransition = {
-        from: { x: this.player.x, z: this.player.z, yaw: this.player.yaw, pitch: this.player.pitch },
-        to: { x: zoomX, z: zoomZ, yaw: lookYaw, pitch: -0.04 },
+        from: { x: this.player.x, y: this.player.y, z: this.player.z, yaw: this.player.yaw, pitch: this.player.pitch },
+        to: terminalPose || { x: zoomX, z: zoomZ, yaw: lookYaw, pitch: -0.04 },
         t: 0,
         duration: Number.isFinite(Number(options.duration)) ? Number(options.duration) : 0.52,
         mode: 'enter',
@@ -7255,12 +7282,12 @@
       };
       let destination = restorePriorView && this.computerView ? Object.assign({}, this.computerView) : chooseSafeDeskExit();
       const needsSafeExit = restorePriorView && (!this.computerView || this.collides(destination.x, destination.z) || this.getDeskDistance() < 0.92);
-      if (needsSafeExit) destination = chooseSafeDeskExit();
+      if (needsSafeExit && !options.station) destination = chooseSafeDeskExit();
       if (!destination) destination = this.getDeskExitPose();
       this.computerHold = true;
       this.computerTransition = {
-        from: { x: this.player.x, z: this.player.z, yaw: this.player.yaw, pitch: this.player.pitch },
-        to: { x: destination.x, z: destination.z, yaw: Number.isFinite(destination.yaw) ? destination.yaw : this.player.yaw, pitch: Number.isFinite(destination.pitch) ? destination.pitch : -0.05 },
+        from: { x: this.player.x, y: this.player.y, z: this.player.z, yaw: this.player.yaw, pitch: this.player.pitch },
+        to: { x: destination.x, y: destination.y, z: destination.z, yaw: Number.isFinite(destination.yaw) ? destination.yaw : this.player.yaw, pitch: Number.isFinite(destination.pitch) ? destination.pitch : -0.05 },
         t: 0,
         duration: Number.isFinite(Number(options.duration)) ? Number(options.duration) : 0.44,
         mode: 'exit',
@@ -7317,6 +7344,7 @@
         transition.t = Math.min(1, transition.t + dt / Math.max(0.001, transition.duration));
         const s = transition.t * transition.t * (3 - 2 * transition.t);
         this.player.x = lerp(transition.from.x, transition.to.x, s);
+        if(Number.isFinite(transition.from.y)&&Number.isFinite(transition.to.y))this.player.y=lerp(transition.from.y,transition.to.y,s);
         this.player.z = lerp(transition.from.z, transition.to.z, s);
         this.player.yaw = lerpAngle(transition.from.yaw, transition.to.yaw, s);
         this.player.pitch = lerp(transition.from.pitch, transition.to.pitch, s);

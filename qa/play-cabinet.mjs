@@ -33,7 +33,7 @@ try {
   assert(await page.locator('#worldHud').isVisible(), 'walking HUD visible in office');
   await page.evaluate(() => document.fonts.ready);
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
-  for (const name of ['Shop','Settings','Suite']) {
+  for (const name of process.env.UPTIME_TERMINALS_ONLY ? [] : ['Shop','Settings','Suite']) {
     await page.keyboard.press('Tab');
     assert(await page.locator('#officePhone').isVisible());
     await page.locator('#worldQuickActions').getByRole('button',{name,exact:true}).click();
@@ -83,6 +83,53 @@ try {
   assert.equal(await page.locator('#worldCapacityValue').innerText(), await page.evaluate(() => UptimeEmpire.formatNumber(UptimeEmpire.getRemainingCapacity())));
   assert.equal(await page.locator('#worldOpsValue').innerText(), await page.evaluate(() => String(UptimeEmpire.getAvailableMissionTeams())));
   await page.screenshot({path:resolve(output,'walking-hud.png')});
+  const useTerminal = async kind => {
+    await page.evaluate(kind=>{
+      const office=UptimeEmpireUI.office3D;
+      if(kind==='desk') Object.assign(office.player,office.getDeskExitPose(),{yaw:1.3});
+      else {
+        const s=office.worldStations.find(s=>s.id==='network');
+        Object.assign(office.player,{x:s.x+Math.sin(s.yaw)*.9,z:s.z+Math.cos(s.yaw)*.9,yaw:s.yaw+1.1,pitch:0});
+      }
+    },kind);
+    await page.keyboard.press('e');
+    await page.waitForFunction(kind=>UptimeEmpireUI.terminalKind===kind&&document.body.classList.contains('office-monitor-mode')&&!UptimeEmpireUI.office3D.computerTransition,kind);
+    await page.waitForFunction(()=>getComputedStyle(document.getElementById('appShell')).getPropertyValue('--monitor-scale').trim());
+    await page.waitForFunction(kind=>{
+      const b=UptimeEmpireUI.office3D.getTerminalBounds(kind),r=document.getElementById('appShell').getBoundingClientRect();
+      return b.left>0&&b.top>0&&b.left+b.width<innerWidth&&b.top+b.height<innerHeight
+        && ['left','top','width','height'].every(k=>Math.abs(b[k]-r[k])<2);
+    },kind,{timeout:10000});
+    await page.screenshot({path:resolve(output,'terminal-'+kind+'.png')});
+  };
+  const waitForWalking=()=>page.waitForFunction(()=>!UptimeEmpireUI.computerOpen&&!UptimeEmpireUI.office3D.computerHold);
+  await useTerminal('desk');
+  assert(!(await page.locator('#mainNav [data-panel="network"]').isVisible()));
+  await page.locator('[data-workspace-section="upgrades"]').click();
+  assert(await page.locator('#panel-upgrades').isVisible());
+  await page.locator('[data-workspace-section="fleet"]').click();
+  await page.evaluate(()=>{
+    const app=UptimeEmpire,g=app.state.generators[0];app.state.credits=10000000;
+    g.owned=Math.floor(app.getTotalCapacity()/app.getEffectiveCapacityUse(app.getDef(g.id)));
+    app.renderAll();
+  });
+  await page.getByRole('button',{name:/more capacity.*Uplink Map/}).first().click();
+  await waitForWalking();
+  await useTerminal('network');
+  assert(!(await page.locator('#mainNav [data-panel="infrastructure"]').isVisible()));
+  const capacity=await page.evaluate(()=>UptimeEmpire.getTotalCapacity());
+  await page.locator('#panel-regions [data-action="expand-region"].can-afford').first().click();
+  assert(await page.evaluate(capacity=>UptimeEmpire.getTotalCapacity()>capacity,capacity));
+  await page.keyboard.press('Escape');
+  await waitForWalking();
+  await useTerminal('desk');
+  await page.locator('#panel-ops [data-action="buy-generator"].can-afford').first().click();
+  await page.keyboard.press('Escape');
+  await waitForWalking();
+  if(process.env.UPTIME_TERMINALS_ONLY){
+    assert.deepEqual(errors,[]);
+    console.log('Desk and Uplink alignment, section exclusivity and capacity loop passed.');
+  } else {
   await page.keyboard.press('Tab');
   await page.locator('#worldShopBtn').click();
   await page.locator('#shopMoveModeBtn').click();
@@ -148,4 +195,5 @@ try {
   await page.waitForFunction(()=>!UptimeEmpireUI.arcade.overlayOpen && !UptimeEmpireUI.office3D.arcadeHold);
   assert.deepEqual(errors,[]);
   console.log('Desktop CRT corners, five game inputs, menu and exit passed.');
+  }
 } finally { await browser?.close(); await new Promise(ok=>server.close(ok)); }

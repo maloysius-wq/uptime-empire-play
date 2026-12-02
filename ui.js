@@ -271,7 +271,7 @@ const WORKSPACE_SECTION_DEFS = {
           modeEl: this.els.officeViewModeValue,
           onArcadeInteract: () => this.openArcade(),
           onArcadeInput: input => this.handleCabinetArcadeInput(input),
-          onComputerInteract: () => this.openDeskComputer(),
+          onComputerInteract: () => this.openDeskComputer({ terminal: 'desk' }),
           onRobotInteract: () => this.openRobotModal(),
           onStationInteract: station => this.openWorldStation(station),
           onEditorViewChange: () => {
@@ -1314,7 +1314,19 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     syncComputerMode() {
-      const computerOpen = !!this.computerOpen;
+      const computerOpen = !!this.computerOpen && (!this.terminalKind || !!this.terminalReady);
+      const mounted = computerOpen && !!this.terminalKind;
+      const scene = this.els.officeScene;
+      if (mounted && scene && !this.officeSceneAnchor) {
+        this.officeSceneAnchor = document.createComment('office scene mount');
+        scene.before(this.officeSceneAnchor);
+        document.body.append(scene);
+      } else if (!mounted && this.officeSceneAnchor) {
+        this.officeSceneAnchor.replaceWith(scene);
+        this.officeSceneAnchor = null;
+        for(const name of ['left','top','width','height','scale']) this.els.appShell.style.removeProperty('--monitor-'+name);
+      }
+      document.body.classList.toggle('office-monitor-mode', mounted);
       document.body.classList.toggle('office-computer-mode', computerOpen);
       document.body.classList.toggle('office-world-mode', !computerOpen);
       document.body.classList.toggle('mobile-terminal-app-open', computerOpen && !!this.mobileTerminalView);
@@ -1324,6 +1336,42 @@ const WORKSPACE_SECTION_DEFS = {
       if (this.els.worldHud) this.els.worldHud.classList.toggle('hidden', computerOpen);
       if (this.els.worldQuickActions) this.els.worldQuickActions.classList.toggle('hidden', computerOpen);
       if (this.office3D && this.office3D.resize) requestAnimationFrame(() => this.office3D.resize());
+      if (mounted && !this.monitorFrame) {
+        let sizeKey = '';
+        let previousScreen;
+        const frame = () => {
+          if (!this.terminalKind || !this.terminalReady) {
+            this.monitorFrame = null;
+            return;
+          }
+          const office = this.office3D;
+          const key = innerWidth + ':' + innerHeight;
+          const screen = office.getTerminalScreen(this.terminalKind);
+          if (sizeKey !== key || previousScreen !== screen) {
+            sizeKey = key;
+            previousScreen = screen;
+            office.resize();
+            const pose = office.getTerminalPose(this.terminalKind);
+            if (pose) {
+              Object.assign(office.player,pose);
+              office.camera.position.set(pose.x,pose.y,pose.z);
+              office.camera.rotation.set(pose.pitch,pose.yaw,0,'YXZ');
+            }
+            const b=office.getTerminalBounds(this.terminalKind);
+            if (b && b.width>0 && b.height>0) {
+              const scale=Math.min(1,b.width/(innerWidth<=700?460:960));
+              const shell=this.els.appShell.style;
+              shell.setProperty('--monitor-left',b.left+'px');
+              shell.setProperty('--monitor-top',b.top+'px');
+              shell.setProperty('--monitor-width',b.width/scale+'px');
+              shell.setProperty('--monitor-height',b.height/scale+'px');
+              shell.setProperty('--monitor-scale',scale);
+            }
+          }
+          this.monitorFrame=requestAnimationFrame(frame);
+        };
+        this.monitorFrame=requestAnimationFrame(frame);
+      }
     },
 
     openMobileTerminalApp(view) {
@@ -1351,31 +1399,34 @@ const WORKSPACE_SECTION_DEFS = {
       const shouldStageDeskZoom = !wasOpen && !options.skipDeskZoom && this.office3D && this.office3D.enterComputerView;
       const transitionToken = `${Date.now()}-${Math.random()}`;
       this.pendingComputerOpenToken = transitionToken;
+      this.terminalKind = options.terminal && this.office3D?.getTerminalScreen(options.terminal) ? options.terminal : null;
+      this.terminalReady = false;
       const finishOpen = () => {
         if (this.pendingComputerOpenToken !== transitionToken || !this.computerOpen) return;
+        document.body.classList.remove('office-computer-transitioning');
+        this.terminalReady = true;
         this.syncComputerMode();
         this.renderAll();
       };
       if (shouldStageDeskZoom) {
-        this.office3D.enterComputerView({ exitAtDesk: !!options.forceDeskView, onComplete: finishOpen, duration: 0.52 });
+        this.office3D.enterComputerView({ exitAtDesk: !!options.forceDeskView, terminal: this.terminalKind, onComplete: finishOpen, duration: 0.52 });
       }
       this.computerOpen = true;
       this.computerOpenFromWorldStation = !!options.worldStation;
       this.setOperationsFocus(options.worldStation?.id === 'missionBoard' ? 'dispatch' : ['noc', 'incidentBoard'].includes(options.worldStation?.id) ? 'incidents' : 'all');
       this.mobileTerminalView = '';
+      if (this.terminalKind) {
+        this.app.state.currentPanel = this.terminalKind === 'desk' ? 'infrastructure' : 'network';
+        this.app.state.currentWorkspaceSection = this.terminalKind === 'desk' ? 'fleet' : 'regions';
+      }
       if (options.panel) this.app.state.currentPanel = options.panel;
 
-      // The 3D Office Suite is now the world itself, and Shop/Settings
-      // are top-right world buttons. The desk terminal only hosts terminal apps.
       const requestedSuiteTab = options.suiteTab || this.app.state.currentSuiteTab;
       this.app.state.currentSuiteTab = ['achievements', 'console'].includes(requestedSuiteTab) ? requestedSuiteTab : 'console';
 
       if (shouldStageDeskZoom) {
         document.body.classList.add('office-computer-transitioning');
-        window.setTimeout(() => {
-          document.body.classList.remove('office-computer-transitioning');
-          finishOpen();
-        }, 620);
+        if (!this.terminalKind) window.setTimeout(finishOpen, 620);
       } else {
         this.syncComputerMode();
         this.renderAll();
@@ -1390,7 +1441,11 @@ const WORKSPACE_SECTION_DEFS = {
     closeDeskComputer(resumeControl = true) {
       if (!this.computerOpen) return;
       this.pendingComputerOpenToken = null;
-      const returnToStation = !!this.computerOpenFromWorldStation;
+      document.body.classList.remove('office-computer-transitioning');
+      const wasMonitor = this.terminalKind;
+      const returnToStation = !!this.computerOpenFromWorldStation && !wasMonitor;
+      this.terminalReady = false;
+      this.terminalKind = null;
       this.computerOpenFromWorldStation = false;
       this.computerOpen = false;
       this.mobileTerminalView = '';
@@ -1402,7 +1457,7 @@ const WORKSPACE_SECTION_DEFS = {
       };
       if (returnToStation) {
         if (resumeControl) requestAnimationFrame(resumeAfterZoom);
-      } else if (this.office3D && this.office3D.releaseComputerView) this.office3D.releaseComputerView(true, { onComplete: resumeAfterZoom, duration: 0.44 });
+      } else if (this.office3D && this.office3D.releaseComputerView) this.office3D.releaseComputerView(true, { station: wasMonitor === 'network', onComplete: resumeAfterZoom, duration: 0.44 });
       else if (resumeControl) requestAnimationFrame(resumeAfterZoom);
       this.renderAll();
       this.toast('Back in the office.');
@@ -1423,6 +1478,10 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     openWorldStation(station = {}) {
+      if (station.id === 'network') {
+        this.openDeskComputer({ panel: 'network', terminal: 'network', worldStation: station });
+        return;
+      }
       if (station.id === 'uplinkRadio') {
         this.openWorldUtility('settings');
         document.querySelector('[data-deck="audio"]')?.click();
@@ -1433,7 +1492,6 @@ const WORKSPACE_SECTION_DEFS = {
       const routes = {
         noc: { panel: 'people', section: 'operations', label: 'NOC Operations' },
         missionBoard: { panel: 'people', section: 'operations', label: 'Mission Board' },
-        network: { panel: 'network', section: 'regions', label: 'Uplink Map' },
         incidentBoard: { panel: 'people', section: 'operations', label: 'Incident Board' }
       };
       const route = routes[station.id] || routes.noc;
@@ -1698,6 +1756,12 @@ const WORKSPACE_SECTION_DEFS = {
     },
 
     renderPanels() {
+      const allowed = this.terminalKind ? [this.terminalKind === 'desk' ? 'infrastructure' : 'network']
+        : this.computerOpen && !this.managementQA && this.office3D ? ['command','people','progress'] : null;
+      if (allowed && !allowed.includes(this.app.state.currentPanel)) {
+        this.app.state.currentPanel = allowed[0];
+        this.app.state.currentWorkspaceSection = WORKSPACE_SECTION_DEFS[allowed[0]][0].id;
+      }
       document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
       const sections = WORKSPACE_SECTION_DEFS[this.app.state.currentPanel] || WORKSPACE_SECTION_DEFS.command;
       const activeSection = sections.find(section => section.id === this.app.state.currentWorkspaceSection) || sections[0];
@@ -1713,6 +1777,7 @@ const WORKSPACE_SECTION_DEFS = {
       }
 
       this.els.mainNav.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.hidden = !!allowed && !allowed.includes(btn.dataset.panel);
         btn.classList.toggle('active', btn.dataset.panel === this.app.state.currentPanel);
       });
       this.renderWorkspaceSectionMenu(sections, activeSection.id);
@@ -2078,8 +2143,13 @@ const WORKSPACE_SECTION_DEFS = {
             const link = lockEl.firstElementChild || document.createElement('button');
             link.type = 'button';
             link.className = 'soft-btn small';
-            link.textContent = `Needs ${this.app.formatNumber(shortfall)} more capacity · Regions`;
-            link.onclick = () => { this.app.changePanel('network'); this.app.changeWorkspaceSection('regions'); };
+            link.textContent = `Needs ${this.app.formatNumber(shortfall)} more capacity · ${this.terminalKind==='desk'?'Uplink Map':'Regions'}`;
+            link.onclick = () => {
+              if(this.terminalKind==='desk'){
+                this.closeDeskComputer();
+                this.toast('Use the Uplink Map on the right wall to add regional capacity.');
+              } else { this.app.changePanel('network'); this.app.changeWorkspaceSection('regions'); }
+            };
             if (!link.parentNode) lockEl.replaceChildren(link);
           } else if (lockEl.textContent !== lockMsg) lockEl.textContent = lockMsg;
         }

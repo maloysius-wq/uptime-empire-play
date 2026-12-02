@@ -9746,4 +9746,22 @@ body.world-utility-open #officePhone .phone-home{display:none}
 #officePhone #ceilingApp svg{background:#785325}
 #officePhone #worldQuickActions button:after{font:600 12px/18px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #102534}
 #officePhone #ceilingApp[hidden]{display:none}
+body.office-computer-mode #mainNav .nav-btn[hidden]{display:none!important}
+body.office-monitor-mode > #officeScene {
+  position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;
+  min-height:0!important;max-height:none!important;border:0!important;border-radius:0!important;
+  margin:0!important;z-index:1;pointer-events:none;
+}
+body.office-monitor-mode .idle-skin-canvas{display:none!important}
+body.office-monitor-mode .app-shell {
+  animation:none!important;
+  position:fixed!important;inset:auto!important;
+  left:var(--monitor-left,-200vw)!important;top:var(--monitor-top,0)!important;
+  width:var(--monitor-width,960px)!important;height:var(--monitor-height,600px)!important;
+  max-width:none!important;max-height:none!important;min-height:0!important;
+  margin:0!important;border-radius:0!important;box-shadow:none!important;
+  transform:scale(var(--monitor-scale,1));transform-origin:top left;
+}
+body.office-monitor-mode .ue-topbar{min-height:0!important}
+body.office-monitor-mode .mobile-terminal-status{display:none!important}
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}
