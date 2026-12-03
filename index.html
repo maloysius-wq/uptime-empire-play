@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=7a086ea7a924" />
+  <link rel="stylesheet" href="style.css?v=511244f26b41" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -14,6 +14,8 @@
     <div class="visor-income"><span id="worldRateValue">+0 CC/s</span> auto</div>
     <div class="world-hud-chip"><span>Free capacity</span><strong id="worldCapacityValue">0</strong></div>
     <div class="world-hud-chip world-hud-ops"><span>Teams available</span><strong id="worldOpsValue">0</strong></div>
+    <div class="world-hud-chip"><span>Research data</span><strong id="worldResearchValue">0 RD</strong></div>
+    <div class="world-hud-chip"><span>Innovation points</span><strong id="worldInnovationValue">0 IP</strong></div>
     <div class="world-hud-context" id="worldHudContext" role="status"></div>
   </div>
   <button class="desk-computer-close hidden" id="deskComputerCloseBtn" type="button">Esc / Close Computer</button>
@@ -581,7 +583,7 @@
 
   <script src="data.js?v=bb739a45829b"></script>
   <script src="save.js?v=dd1418f3a0bd"></script>
-  <script src="game.js?v=cfeded4b2caf"></script>
+  <script src="game.js?v=0980ebf2ba2f"></script>
   <script src="assets/arcade_model_data.js?v=668dab13ec6d"></script>
   <template id="officeDeferredScripts">
     <script src="assets/server_ambience_audio_data.js?v=c193b8f881c5"></script>
@@ -655,7 +657,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=585910d6b682"></script>
+  <script src="ui.js?v=9ac64788116b"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">
@@ -714,16 +716,6 @@
     </div>
   </div>
 
-
-  <div class="offline-summary-popup hidden" id="offlineSummaryPopup">
-    <div class="offline-summary-card">
-      <div class="manager-top">
-        <h3>While you were away</h3>
-        <button class="soft-btn small" id="offlineSummaryCloseBtn">Close</button>
-      </div>
-      <div id="offlineSummaryBody" class="mini-stack"></div>
-    </div>
-  </div>
 
 </body>
 </html>

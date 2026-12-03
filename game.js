@@ -991,10 +991,6 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
         if (gen.progress >= this.getCycleTime(def)) this.maybeAwardCycle(def, gen);
       });
       if ((passive > 0 || (completedMissions && completedMissions.length)) && window.UptimeEmpireUI) {
-        const parts = [];
-        if (passive > 0) parts.push(`${this.formatNumber(passive)} CC`);
-        if (completedMissions && completedMissions.length) parts.push(`${completedMissions.length} mission${completedMissions.length === 1 ? '' : 's'} complete`);
-        window.UptimeEmpireUI.toast(`Offline progress: ${parts.join(' • ')}`);
         window.UptimeEmpireUI.showOfflineSummary?.({ credits: passive, missionsCompleted: completedMissions ? completedMissions.length : 0 });
         window.UptimeEmpireUI.showBuddyLine('welcome back');
       }

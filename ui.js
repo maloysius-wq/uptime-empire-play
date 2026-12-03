@@ -315,6 +315,8 @@ const OFFICE_TERMINALS = {
         worldRateValue: $('worldRateValue'),
         worldCapacityValue: $('worldCapacityValue'),
         worldOpsValue: $('worldOpsValue'),
+        worldResearchValue: $('worldResearchValue'),
+        worldInnovationValue: $('worldInnovationValue'),
         worldHudContext: $('worldHudContext'),
         mobileCreditsValue: $('mobileCreditsValue'),
         mobileRateValue: $('mobileRateValue'),
@@ -451,9 +453,6 @@ const OFFICE_TERMINALS = {
         arcadeInlineConfirmBody: $('arcadeInlineConfirmBody'),
         arcadeInlineConfirmBtn: $('arcadeInlineConfirmBtn'),
         arcadeInlineCancelBtn: $('arcadeInlineCancelBtn'),
-        offlineSummaryPopup: $('offlineSummaryPopup'),
-        offlineSummaryBody: $('offlineSummaryBody'),
-        offlineSummaryCloseBtn: $('offlineSummaryCloseBtn'),
         consoleFeed: $('consoleFeed'),
         achievementModal: $('achievementModal'),
         achievementModalTitle: $('achievementModalTitle'),
@@ -1001,7 +1000,6 @@ const OFFICE_TERMINALS = {
       if (this.els.arcadeQuitBtn) this.els.arcadeQuitBtn.addEventListener('click', () => this.confirmQuitArcadeGame());
       if (this.els.arcadeInlineCancelBtn) this.els.arcadeInlineCancelBtn.addEventListener('click', () => this.hideArcadeInlineConfirm());
       if (this.els.arcadeInlineConfirmBtn) this.els.arcadeInlineConfirmBtn.addEventListener('click', () => this.runArcadeInlineConfirm());
-      if (this.els.offlineSummaryCloseBtn) this.els.offlineSummaryCloseBtn.addEventListener('click', () => this.hideOfflineSummary());
       if (this.els.deskComputerCloseBtn) this.els.deskComputerCloseBtn.addEventListener('click', () => this.closeDeskComputer());
       if (this.els.worldShopBtn) this.els.worldShopBtn.addEventListener('click', () => this.openWorldUtility('shop'));
       if (this.els.worldSettingsBtn) this.els.worldSettingsBtn.addEventListener('click', () => this.openWorldUtility('settings'));
@@ -1880,6 +1878,8 @@ const OFFICE_TERMINALS = {
       this.els.passiveIpsValue.textContent = `${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC`;
       this.els.ipValue.textContent = `${this.app.formatNumber(state.innovationPoints)} IP`;
       this.els.researchValue.textContent = `${this.app.formatNumber(state.research)} RD`;
+      this.els.worldResearchValue.textContent = this.els.researchValue.textContent;
+      this.els.worldInnovationValue.textContent = this.els.ipValue.textContent;
       this.els.fragmentsValue.textContent = `${state.ipFragments}/3`;
       this.els.lifetimeValue.textContent = `${this.app.formatNumber(state.lifetimeCredits)} CC`;
       this.els.capacityValue.textContent = `${this.app.formatNumber(this.app.getUsedCapacity())} / ${this.app.formatNumber(this.app.getTotalCapacity())}`;
@@ -3233,20 +3233,10 @@ const OFFICE_TERMINALS = {
     },
 
     showOfflineSummary(summary) {
-      if (!summary || !this.els.offlineSummaryPopup || !this.els.offlineSummaryBody) return;
-      const rows = [];
-      if (summary.credits > 0) rows.push(`<div class="offline-summary-row"><span>Automated income collected</span><strong>${this.app.formatNumber(summary.credits)} CC</strong></div>`);
-      if (summary.missionsCompleted > 0) rows.push(`<div class="offline-summary-row"><span>Missions completed while offline</span><strong>${summary.missionsCompleted}</strong></div>`);
-      if (!rows.length) return;
-      this.els.offlineSummaryBody.innerHTML = rows.join('');
-      this.els.offlineSummaryPopup.classList.remove('hidden');
-      clearTimeout(this._offlineSummaryTimer);
-      this._offlineSummaryTimer = setTimeout(() => this.hideOfflineSummary(), 9000);
-    },
-
-    hideOfflineSummary() {
-      if (!this.els.offlineSummaryPopup) return;
-      this.els.offlineSummaryPopup.classList.add('hidden');
+      const details = [];
+      if (summary?.credits > 0) details.push(this.app.formatNumber(summary.credits) + ' CC earned');
+      if (summary?.missionsCompleted > 0) details.push(summary.missionsCompleted + (summary.missionsCompleted === 1 ? ' mission completed' : ' missions completed'));
+      if (details.length) this.phoneNotice('away','While you were away',details.join(' · '));
     },
 
     openArcade() {
@@ -6303,7 +6293,7 @@ const OFFICE_TERMINALS = {
         'Uplink Map': { region:'New area affordable', project:'Regional project ready' },
         NOC: { roster:'Specialist ready to hire', incident:'Active incidents (always on)' }
       };
-      this.noticeGroups = {};
+      this.noticeGroups = { away:'Office' };
       const banners=document.getElementById('phoneBanners');
       if(banners.showPopover){banners.popover='manual';banners.showPopover();}
       const page = phone.querySelector('#notificationPage'), home = phone.querySelector('.phone-home');
@@ -6334,8 +6324,13 @@ const OFFICE_TERMINALS = {
 
     makePhoneBanner(station, title, detail) {
       const card = document.createElement('article');
+      const icon = document.createElement('i'), bubble = document.createElement('div');
+      icon.className = 'notice-handset';
+      icon.setAttribute('aria-hidden','true');
+      bubble.className = 'notice-bubble';
+      card.append(icon,bubble);
       for (const [tag, content] of [['small','SHED MOBILE  /  ' + station],['strong',title],['span',detail]]) {
-        const el = document.createElement(tag); el.textContent = content; card.append(el);
+        const el = document.createElement(tag); el.textContent = content; bubble.append(el);
       }
       return card;
     },

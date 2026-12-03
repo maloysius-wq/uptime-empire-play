@@ -9799,15 +9799,25 @@ body.office-world-mode.mobile-office-controls-visible:not(.arcade-active,.wall-p
 }
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}
 #phoneBanners { position:fixed; z-index:2200; top:max(12px,env(safe-area-inset-top)); right:12px; width:min(278px,42vw); pointer-events:none; font:13px/1.3 system-ui,sans-serif; }
-#phoneBanners article { display:grid; gap:2px; margin-bottom:6px; padding:9px 12px; border:1px solid #4e787a; border-left:3px solid #77dec7; border-radius:8px; background:#142629f5; color:#edfffb; box-shadow:0 3px 12px #0005; }
+#phoneBanners article { --ink:#86e0cb; --edge:#58877f; --bubble:#162b2e; display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:9px; margin-bottom:7px; color:#edfffb; }
+.notice-handset { position:relative; justify-self:center; width:17px; height:29px; box-sizing:border-box; border:2px solid var(--ink); border-radius:4px; background:#14212a; box-shadow:0 1px 5px #0008; }
+.notice-handset::before { content:''; position:absolute; inset:4px 2px 5px; border-radius:1px; background:var(--ink); opacity:.8; }
+.notice-handset::after { content:''; position:absolute; width:5px; height:2px; background:var(--ink); bottom:1px; left:4px; }
+.notice-bubble { position:relative; display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; padding:9px 11px; border:1px solid var(--edge); border-radius:8px; background:var(--bubble); box-shadow:0 3px 12px #0005; }
+.notice-bubble::before { content:''; position:absolute; left:-5px; top:calc(50% - 4px); width:7px; height:7px; transform:rotate(45deg); background:inherit; border-left:1px solid var(--edge); border-bottom:1px solid var(--edge); }
 #phoneBanners small { color:#a3dad1; font:10px monospace; }
 #phoneBanners span { color:#d3e1df; }
 #phoneBanners[popover]{bottom:auto;left:auto;margin:0;border:0;padding:0;background:transparent;overflow:visible;}
 #phoneBanners::backdrop{background:none;pointer-events:none;}
-#incidentBanners article { background:#381d28f5; border-color:#a65367; border-left-color:#ff849d; }
-#incidentBanners small::before { content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#ff7b93; animation:incidentBeacon 1.6s ease-in-out infinite alternate; }
-@keyframes incidentBeacon { to { opacity:.35; } }
-@media(prefers-reduced-motion:reduce){ #incidentBanners small::before { animation:none; } }
+#incidentBanners article { --ink:#ff9aab; --edge:#ff8194; --bubble:#602432; }
+#incidentBanners small { color:#ffc5ce; }
+@media(prefers-reduced-motion:no-preference){
+  /* Operational alerts stay visible even when Performance disables decorative motion. */
+  #incidentBanners .notice-bubble { animation:noticeAlarm 2.4s ease-in-out infinite !important; }
+  #incidentBanners .notice-handset { animation:noticeRing 4s ease-in-out infinite !important; }
+}
+@keyframes noticeAlarm { 0%,100%{background:#44202b;} 50%{background:#963345;box-shadow:0 0 13px #e3476466;} }
+@keyframes noticeRing { 0%,24%,100%{transform:none;} 5%,14%{transform:rotate(-12deg) scale(1.13);} 9%,18%{transform:rotate(10deg) scale(1.10);} }
 #officePhone .phone-home[hidden],#notificationPage[hidden] { display:none!important; }
 #notificationPage { min-height:0; overflow:auto; padding:12px; color:white; background:#162838; }
 #notificationPage fieldset { border:0; padding:6px 0 12px; margin:0; }
