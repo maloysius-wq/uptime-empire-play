@@ -477,12 +477,7 @@ const OFFICE_TERMINALS = {
         robotVoiceSelect: $('robotVoiceSelect'),
         robotPersonalitySelect: $('robotPersonalitySelect'),
         robotVoiceToggle: $('robotVoiceToggle'),
-        incidentAlert: $('incidentAlert'),
-        incidentAlertIcon: $('incidentAlertIcon'),
-        incidentAlertTitle: $('incidentAlertTitle'),
-        incidentAlertText: $('incidentAlertText'),
-        incidentAlertAckBtn: $('incidentAlertAckBtn'),
-        incidentAlertBtn: $('incidentAlertBtn')
+
       };
     },
 
@@ -1036,10 +1031,13 @@ const OFFICE_TERMINALS = {
         document.getElementById('phoneReadout').textContent = this.app.formatNumber(this.app.state.credits) + ' CC  ·  ' + this.app.getAvailableMissionTeams() + ' teams available';
         phone.querySelector('.phone-screen').append(overlay);
         phone.showModal();
+        const banners=document.getElementById('phoneBanners');
+        if(banners.showPopover){banners.hidePopover();banners.showPopover();}
         phone.getAnimations().forEach(a => a.cancel());
         slide(false);
       };
       launcher.onclick = showPhone;
+      this.bindNotificationApp(phone);
       document.getElementById('phoneClose').onclick = () => dismissPhone();
       phone.oncancel = e => { e.preventDefault(); dismissPhone(); };
       this.dismissUtilityPhone = () => { if (phone.open && !closingPhone) dismissPhone(false); };
@@ -1315,15 +1313,6 @@ const OFFICE_TERMINALS = {
         });
       }
 
-      this.els.incidentAlertAckBtn.addEventListener('click', () => {
-        this.hideIncidentAlert();
-      });
-
-      this.els.incidentAlertBtn.addEventListener('click', () => {
-        const incidentId = this.currentAlertIncidentId;
-        this.hideIncidentAlert();
-        this.openIncidentCenter(incidentId);
-      });
     },
 
     syncComputerMode() {
@@ -1928,6 +1917,7 @@ const OFFICE_TERMINALS = {
       if (this.els.worldRateValue) this.els.worldRateValue.textContent = `+${this.app.formatNumber(this.app.getAutomatedIncomePerSecond())} CC/s`;
       if (this.els.worldCapacityValue) this.els.worldCapacityValue.textContent = this.app.formatNumber(this.app.getRemainingCapacity());
       if (this.els.worldOpsValue) this.els.worldOpsValue.textContent = this.app.getAvailableMissionTeams();
+      this.refreshPhoneNotices();
       if (this.els.worldHudContext) {
         let hint = activeIncidentCount
           ? `${activeIncidentCount} incident${activeIncidentCount === 1 ? '' : 's'} need${activeIncidentCount === 1 ? 's' : ''} attention at the NOC.`
@@ -2333,7 +2323,7 @@ const OFFICE_TERMINALS = {
       return {
         command: { overview: panels.command },
         infrastructure: { fleet, upgrades },
-        people: { operations: 0, staff: panels.people },
+        people: { operations: 0, staff: DATA.specialistDefs.filter(def => this.rosterHireAvailable(def)).length },
         network: { regions: panels.network },
         progress: { overhaul: panels.progress, skins: 0, achievements: 0 }
       };
@@ -2885,7 +2875,7 @@ const OFFICE_TERMINALS = {
 
       const specialists = DATA.specialistDefs.filter(def => !this.app.state.hiredSpecialists[def.id] && this.app.meetsCondition(def.visibleWhen));
       this.els.specialistList.innerHTML = specialists.length ? specialists.map(def => {
-        const canAfford = this.app.state.credits >= def.cost;
+        const canAfford = this.rosterHireAvailable(def);
         return `
           <article class="manager-card card rarity-${def.rarity}">
             <div class="manager-top">
@@ -3474,9 +3464,7 @@ const OFFICE_TERMINALS = {
         return;
       }
       if (id === 'ctrlAltDefeat') {
-        const actions = ['attack', 'patch', 'overclock', 'firewall'];
-        const index = Math.floor((x - 28) / 114);
-        if (y >= 278 && y < 320 && actions[index] && (x - 28) % 114 < 106) this.handleRpgAction(actions[index]);
+        this.routeServerRoom(game,Math.floor((x-48)/32),Math.floor((y-76)/32));
         return;
       }
       if (id === 'mortalKonfig' && y >= 320 && y < 354 && x >= 10 && x < 496 && (x - 10) % 82 < 76) {
@@ -3741,8 +3729,12 @@ const OFFICE_TERMINALS = {
       this.drawCabinetSprite(ctx,'circuitBreaker',carX-18,271,3,'#ffd34d');
       ctx.restore();
       ctx.fillStyle = '#25344a'; ctx.fillRect(124, 326, 264, 8); ctx.fillStyle = '#7dff68'; ctx.fillRect(124, 326, Math.min(264, game.sessionTime / game.sessionDuration * 264), 8);
-      this.drawCabinetText(ctx, 'TAP A LANE OR USE A/D  //  SHIELD, PHASE, PATCH, SCRUB', 256, 353, 9, '#7dff68', 'center');
-      if (game.over) this.drawCabinetText(ctx, 'PACKET LOSS - RESTART TO RUN AGAIN', 256, 370, 10, '#ff5a6d', 'center');
+      this.drawCabinetText(ctx, 'LINK CHAIN x'+(game.chain||0)+'   /   THREAD THE GAPS FOR BONUS POINTS',256,353,10,'#7dff68','center');
+      for(const gate of game.gates||[]){
+        if(gate.y<67||gate.y>311)continue;
+        const x=168+gate.lane*88;ctx.strokeStyle='#ffe86a';ctx.lineWidth=3;ctx.strokeRect(x-13,gate.y-8,26,16);
+        this.drawCabinetText(ctx,'+',x,gate.y,11,'#fff39d','center');
+      }
       if (game.damageFlash > 0) { ctx.fillStyle = `rgba(255,40,60,${game.damageFlash * 1.8})`; ctx.fillRect(20, 52, 472, 310); }
       if (game.sectorFlash > 0) { ctx.fillStyle = `rgba(125,255,104,${game.sectorFlash * 0.20})`; ctx.fillRect(124, 58, 264, 258); }
       ctx.restore();
@@ -3761,37 +3753,34 @@ const OFFICE_TERMINALS = {
       }
     },
 
-    renderCabinetRpg(ctx, game) {
-      if (!game) return;
-      this.drawArcadeStage(ctx, true, 24, 115, 464, 122);
-      const hp = (value, max, x, y, width, color, flip = false) => {
-        ctx.fillStyle = '#263446'; ctx.fillRect(x, y, width, 12);
-        const fill = Math.max(0, value / max) * width;
-        ctx.fillStyle = color; ctx.fillRect(flip ? x + width - fill : x, y, fill, 12);
-      };
-      const sprite = (x, y, color, kind, facing = 1) => {
-        ctx.save(); ctx.translate(x, y); ctx.scale(facing, 1);
-        ctx.fillStyle = color;
-        if (kind === 'null') { ctx.fillRect(-16, -48, 32, 32); ctx.fillStyle = '#07111b'; ctx.fillRect(-10, -41, 20, 8); }
-        else if (kind === 'storm') { ctx.fillRect(-18, -42, 36, 24); ctx.fillRect(-10, -56, 20, 12); ctx.fillStyle = '#f7fbff'; ctx.fillRect(12, -38, 10, 5); }
-        else if (kind === 'freeze') { ctx.fillRect(-14, -56, 28, 40); ctx.fillStyle = '#d8ffff'; ctx.fillRect(-7, -68, 14, 12); }
-        else if (kind === 'root') { ctx.fillRect(-20, -52, 40, 36); ctx.fillStyle = '#1a0b13'; ctx.fillRect(-13, -44, 26, 8); ctx.fillStyle = color; ctx.fillRect(-8, -68, 16, 16); }
-        else { ctx.fillRect(-15, -50, 30, 34); ctx.fillStyle = '#fff1b0'; ctx.fillRect(-9, -64, 18, 14); }
-        ctx.restore();
-      };
-      this.drawCabinetText(ctx, `INCIDENT ${game.wave}  //  TURN ${game.turn}  //  SCORE ${game.score}  //  HI ${this.getArcadeScore('ctrlAltDefeat')}`, 256, 55, 9, '#ffe19a', 'center');
-      this.drawCabinetText(ctx, 'NOVA ADMIN', 42, 88, 12, '#57f4ff'); hp(game.player.hp, game.player.maxHp, 42, 99, 162, '#57f4ff');
-      this.drawCabinetText(ctx, game.enemy.name.toUpperCase(), 470, 88, 12, game.enemy.color, 'right'); hp(game.enemy.hp, game.enemy.maxHp, 308, 99, 162, game.enemy.color, true);
-      sprite(113, 216, '#57f4ff', 'admin', 1);
-      sprite(399, 216, game.enemy.color, game.enemy.sprite, -1);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(184, 145, 144, 54); ctx.strokeStyle = game.enemy.intent.color; ctx.strokeRect(184, 145, 144, 54);
-      this.drawCabinetText(ctx, 'NEXT INTENT', 256, 160, 9, '#d5efff', 'center');
-      this.drawCabinetText(ctx, `${game.enemy.intent.label} ${game.enemy.intent.damage + game.player.heat - 1}`, 256, 181, 14, game.enemy.intent.color, 'center');
-      this.drawCabinetText(ctx, `HP ${game.player.hp}/${game.player.maxHp}  PATCH ${game.player.patches}  GUARD ${game.player.guard}  HEAT ${game.player.heat}`, 42, 251, 8, '#a8eaff');
-      this.drawCabinetText(ctx, `HP ${Math.max(0, game.enemy.hp)}/${game.enemy.maxHp}  BASE ${game.enemy.attack}`, 470, 251, 8, '#ffd5e9', 'right');
-      ['STRIKE', 'PATCH', 'OVERCLOCK', 'FIREWALL'].forEach((label, index) => { const x = 28 + index * 114; ctx.fillStyle = 'rgba(255,211,77,0.18)'; ctx.fillRect(x, 278, 106, 42); ctx.strokeStyle = '#ffd34d'; ctx.strokeRect(x, 278, 106, 42); this.drawCabinetText(ctx, label, x + 53, 299, label === 'OVERCLOCK' ? 8 : 10, '#ffe39b', 'center'); });
-      this.drawCabinetText(ctx, (game.log[0] || '').toUpperCase(), 256, 344, 9, game.over ? '#ff5a6d' : '#d5efff', 'center');
-      if (game.over) this.drawCabinetText(ctx, 'RUN ENDED - TAP RESTART', 256, 367, 10, '#ff4fd8', 'center');
+    renderCabinetRpg(ctx, g) {
+      const text=(t,x,y,size,color)=>this.drawCabinetText(ctx,t,x,y,size,color,'center');
+      text('FLOOR '+g.wave+'   /   '+g.nodes.filter(n=>n.on).length+' OF 3 ONLINE   /   '+Math.ceil(g.clock)+' SEC',256,55,11,'#f9d875');
+      for(let y=0;y<8;y++)for(let x=0;x<13;x++){
+        const a=48+x*32,b=76+y*32;
+        ctx.fillStyle=(x+y)%2?'#192735':'#1d303d';ctx.fillRect(a,b,31,31);
+        if(this.serverRackAt(x,y)){ctx.fillStyle='#43536b';ctx.fillRect(a+2,b,28,32);
+          for(let i=0;i<4;i++){ctx.fillStyle='#16212b';ctx.fillRect(a+5,b+2+i*8,22,5);ctx.fillStyle='#86dca4';ctx.fillRect(a+7,b+3+i*8,3,2);}}
+      }
+      const lit=g.nodes.every(n=>n.on);
+      for(const n of [...g.nodes,{x:12,y:7,on:lit,exit:true}]){
+        const x=48+n.x*32,y=76+n.y*32;ctx.fillStyle=n.on?'#37b991':'#bf8737';ctx.fillRect(x+2,y+2,28,28);
+        ctx.fillStyle='#10202b';ctx.fillRect(x+5,y+5,22,16);text(n.exit?'OUT':n.on?'ON':'!',x+16,y+14,10,n.on?'#82ffd1':'#ffd06c');
+      }
+      for(const d of g.drones){
+        const x=Math.round(48+d.x*32),y=76+d.y*32;
+        ctx.fillStyle='#0b131e';ctx.fillRect(x+3,y+11,26,14);
+        ctx.fillStyle='#cc5c73';ctx.fillRect(x+5,y+8,22,13);ctx.fillStyle='#ffb588';ctx.fillRect(x+10,y+10,13,4);
+        ctx.fillStyle='#788899';ctx.fillRect(x+1,y+13,4,10);ctx.fillRect(x+27,y+13,4,10);
+        ctx.fillStyle='#ffe389';ctx.fillRect(x+12+Math.round(3*Math.sin(g.time*6)),y+11,4,3);
+      }
+      const x=48+g.x*32,y=76+g.y*32, stride=g.step>0&&Math.floor(g.time*9)%2?2:0;
+      ctx.fillStyle='#15202b';ctx.fillRect(x+5,y+24,22,5);ctx.fillStyle='#367185';ctx.fillRect(x+6,y+11,19,13);
+      ctx.fillStyle='#9bdce1';ctx.fillRect(x+9,y+3,14,10);ctx.fillStyle='#20384b';ctx.fillRect(x+11,y+5,12,5);
+      ctx.fillStyle='#d7fcfd';ctx.fillRect(x+17,y+5,5,2);ctx.fillStyle=g.grace>0?'#ffcc83':'#569eb3';ctx.fillRect(x+9,y+14,14,11);
+      ctx.fillStyle='#ffc76f';ctx.fillRect(x+18,y+16,4,4);ctx.fillStyle='#95b7c5';ctx.fillRect(x+8,y+24,6,5+stride);ctx.fillRect(x+19,y+24,6,7-stride);
+      text('SUIT '+g.hp+'   /   SCORE '+g.score+'   /   '+(lit?'EXIT OPEN':'TOUCH THE AMBER NODES'),256,346,10,'#b6e2dc');
+      text('ARROWS / WASD   OR   TAP A FLOOR TILE TO WALK',256,360,9,'#91a6bc');
     },
 
     renderCabinetFighter(ctx, game) {
@@ -3801,6 +3790,8 @@ const OFFICE_TERMINALS = {
       const bar = (x, hp, max, color, flip = false) => { ctx.fillStyle = '#263446'; ctx.fillRect(x, 65, 166, 12); ctx.fillStyle = color; const width = Math.max(0, hp / max) * 166; ctx.fillRect(flip ? x + 166 - width : x, 65, width, 12); };
       bar(34, game.player.hp, game.player.maxHp, '#ffd34d'); bar(312, game.enemy.hp, game.enemy.maxHp, '#ff5a6d', true);
       this.drawCabinetText(ctx, `TIER ${game.tier}  ROUND ${game.round}  AI X${(game.aiSkill || 1).toFixed(2)}  WINS ${game.wins}-${game.enemyWins}  SCORE ${game.score}`, 256, 93, 9, '#d5efff', 'center');
+      if(game.windup)this.drawCabinetText(ctx,game.windup.kind.toUpperCase()+' INCOMING',365,115,12,'#ffd58a','center');
+      if(game.player.counter>0)this.drawCabinetText(ctx,'COUNTER!',122,115,12,'#a7ffe2','center');
       const fighter = (unit, color, label) => {
         const x = 22 + (unit.x / 640) * 468;
         const y = 270 - unit.y * 0.48;
@@ -3809,53 +3800,31 @@ const OFFICE_TERMINALS = {
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(facing, 1);
-        ctx.fillStyle = paint;
-        // Head, visor, torso, and a grounded rear leg establish a readable stance.
-        ctx.fillRect(-10, -70, 20, 18);
-        ctx.fillStyle = '#111827'; ctx.fillRect(-7, -65, 14, 5);
-        ctx.fillStyle = paint; ctx.fillRect(-13, -51, 26, 31);
-        const action = unit.attack?.kind;
-        // A kick replaces the forward standing leg; it never adds a third leg.
-        ctx.fillRect(-11, -20, 8, 20);
-        if (action !== 'kick') ctx.fillRect(4, -20, 8, 20);
-        if (action === 'punch') {
-          // Straight arm and bright fist: a very different read from a kick.
-          ctx.fillRect(10, -46, 30, 8);
-          ctx.fillStyle = '#f7fbff'; ctx.fillRect(38, -48, 8, 12);
-          ctx.fillStyle = paint; ctx.fillRect(-25, -44, 12, 8);
-        } else if (action === 'kick') {
-          // Plant one leg and throw the other low and forward with a boot.
-          ctx.fillRect(-11, -20, 9, 20);
-          ctx.fillRect(8, -25, 15, 8);
-          ctx.fillRect(20, -17, 26, 8);
-          ctx.fillStyle = '#f7fbff'; ctx.fillRect(43, -18, 10, 10);
-          ctx.fillStyle = paint; ctx.fillRect(10, -46, 16, 8);
-        } else if (unit.block > 0) {
-          ctx.fillStyle = 'rgba(69,247,255,0.30)'; ctx.fillRect(13, -60, 20, 48);
-          ctx.fillStyle = paint; ctx.fillRect(10, -48, 12, 26); ctx.fillRect(-25, -48, 12, 26);
-        } else {
-          ctx.fillRect(11, -46, 15, 8);
-          ctx.fillRect(-26, -46, 15, 8);
-        }
-        // Keep the head and jacket anchored to the same hips as the attack poses.
-        const rival = unit === game.enemy;
-        const pixels = [
-          '00001111110000','00012222221000','00012222222100','00013333333100',
-          '00014444554100','00001155551000','00000155110000','00111222221100',
-          '01222133222210','12222132222321','01222132222310','00122132222100',
-          '00122132222100','00121111121100','00113311331100'
-        ];
-        const palette = ['', '#171a2a', paint, rival ? '#973947' : '#996527', '#193045', '#ffcf9f'];
-        for (let row = 0; row < pixels.length; row++) {
-          for (let col = 0; col < pixels[row].length; col++) {
-            const ink = Number(pixels[row][col]);
-            if (ink) { ctx.fillStyle = palette[ink]; ctx.fillRect(-21 + col * 3, -72 + row * 3, 3, 3); }
-          }
-        }
-        ctx.fillStyle = '#253144'; ctx.fillRect(-11,-24,8,19); ctx.fillRect(-14,-6,13,6);
-        if(action !== 'kick') { ctx.fillRect(4,-24,8,15); ctx.fillRect(4,-8,15,8); }
-        if (rival) { ctx.fillStyle='#cbddeb'; ctx.fillRect(-11,-74,6,6); ctx.fillRect(4,-74,6,6); }
-        else { ctx.fillStyle='#fff2b0'; ctx.fillRect(-13,-70,19,3); ctx.fillRect(-17,-57,7,3); }
+        const rival=unit===game.enemy, attack=unit.attack;
+        const phase=attack?Math.min(1,attack.t/attack.duration):0;
+        const thrust=Math.sin(Math.PI*Math.min(1,Math.max(0,(phase-.15)/.85)));
+        const kick=attack?.kind==='kick'?thrust:0,punch=attack?.kind==='punch'?thrust:0;
+        const guard=unit.block>0,ready=rival&&game.windup;
+        const block=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);};
+        const limb=(ax,ay,bx,by,w,c)=>{
+          const steps=Math.ceil(Math.max(Math.abs(ax-bx),Math.abs(ay-by))/3);
+          for(let i=0;i<=steps;i++){const t=steps?i/steps:0;block(ax+(bx-ax)*t-w/2,ay+(by-ay)*t-w/2,w,w,c);}
+        };
+        const dark=rival?'#48314c':'#243754', trim=rival?'#ffb5aa':'#e7ebbe', boot='#111d31';
+        // Both poses use the same two hips. The striking leg unfolds and retracts.
+        limb(-6,-27,-14,-14,9,dark);limb(-14,-14,-16,-4,7,dark);block(-21,-6,16,6,boot);
+        const kneeX=10+kick*13,kneeY=-16-kick*24,footX=13+kick*35,footY=-4-kick*35;
+        limb(6,-28,kneeX,kneeY,10,paint);limb(kneeX,kneeY,footX,footY,8,dark);block(footX-4,footY-3,15,6,boot);
+        const lean=Math.round(punch*6-kick*3);
+        ctx.translate(lean,guard?3:0);
+        block(-12,-56,23,25,dark);block(-9,-57,17,25,paint);block(-12,-31,23,5,boot);block(1,-31,6,4,trim);
+        for(let i=0;i<3;i++)block(-7,-52+i*5,11-i*2,2,trim);
+        block(-8,-74,17,16,dark);block(-7,-72,18,10,paint);block(-4,-68,16,5,boot);block(2,-67,9,2,rival?'#ff798b':'#a4fcff');
+        if(rival){block(-10,-78,5,9,trim);block(4,-78,5,7,trim);}else{block(-10,-72,17,3,trim);block(-16,-69,8,3,trim);}
+        limb(-10,-53,-18,-43,8,dark);limb(-18,-43,-9,-49,7,dark);block(-12,-54,9,7,trim);
+        const fistX=guard?13:ready?4:18+punch*29,fistY=guard?-64:ready?-55:-49-punch*2;
+        limb(8,-52,14+punch*14,-40-punch*9,9,paint);limb(14+punch*14,-40-punch*9,fistX,fistY,7,dark);
+        block(fistX-3,fistY-4,11,8,guard?'#a4f8ee':trim);
         ctx.restore();
         this.drawCabinetText(ctx, label, x, y + 13, 8, '#fff', 'center');
       };
@@ -4020,7 +3989,7 @@ const OFFICE_TERMINALS = {
 
 
 
-    updateCtrlAltDefeat(dt) { const g = this.arcade.games.ctrlAltDefeat; if (!g || g.over) return; if (!g.enemy) this.spawnRpgEnemy(g); },
+    // All real-time cabinet games advance on the shared cabinet clock.
 
     renderFighter(ctx, x, groundY, color, state, yOffset) {
       const bob = state === 'walk' ? Math.sin(performance.now()*0.02) * 3 : 0;
@@ -4047,7 +4016,7 @@ const OFFICE_TERMINALS = {
         { id: 'bombmopper', title: 'Bombmopper', badge: 'BM', cabinet: '01', genre: 'GRID SWEEP', difficulty: 'TACTICAL', controls: 'Click reveal, hold or right-click to flag', accent: '#45f7ff', accentSoft: 'rgba(69,247,255,0.18)', desc: 'Sweep a volatile server floor. First click is safe, flags matter, chain clears pay out.' },
         { id: 'stackOverflow', title: 'Stack Overflow', badge: 'SO', cabinet: '02', genre: 'KLONDIKE', difficulty: 'PATIENT', controls: 'Draw, click cards, Auto, Undo, Hint', accent: '#ff4fd8', accentSoft: 'rgba(255,79,216,0.17)', desc: 'A full click-to-move Klondike table dressed like a late-night terminal panic.' },
         { id: 'circuitBreaker', title: 'Circuit Breaker', badge: 'CB', cabinet: '03', genre: 'LANE RUNNER', difficulty: 'FAST', controls: 'A/D or arrows steer, R restarts', accent: '#7dff68', accentSoft: 'rgba(125,255,104,0.16)', desc: 'Dodge bad packets, grab shields, and keep the uptime car alive through five sectors.' },
-        { id: 'ctrlAltDefeat', title: 'Ctrl+Alt+Defeat', badge: 'CAD', cabinet: '04', genre: 'SYSADMIN RPG', difficulty: 'BOSS RUSH', controls: 'A attack, P patch, O overclock, F firewall', accent: '#ffd34d', accentSoft: 'rgba(255,211,77,0.18)', desc: 'A compact turn-based run with five escalating incidents and a final root-cause duel.' },
+        { id:'ctrlAltDefeat', title:'Ctrl+Alt+Defeat', badge:'CAD', cabinet:'04', genre:'OUTAGE RUNNER', difficulty:'EVACUATE', controls:'WASD / arrows or tap the floor', accent:'#ffd34d', accentSoft:'rgba(255,211,77,.18)', desc:'Restart three amber nodes, dodge patrols and reach the exit before power fails.' },
         { id: 'mortalKonfig', title: 'Mortal Konfig', badge: 'MK', cabinet: '05', genre: 'PIXEL FIGHTER', difficulty: 'ARCADE', controls: 'A/D move, W jump, J punch, K kick, L block', accent: '#ff5a6d', accentSoft: 'rgba(255,90,109,0.18)', desc: 'Best-of-three config combat with jumping, blocking, hit windows, and a pushy AI.' }
       ];
       this.arcade = {
@@ -4311,14 +4280,6 @@ const OFFICE_TERMINALS = {
           this.trySolitaireAutoFoundation(card.dataset.solSource, card.dataset.solPile, Number(card.dataset.solIndex || 0));
         });
       }
-      if (id === 'ctrlAltDefeat') {
-        this.els.arcadeDomGame.addEventListener('click', e => {
-          const action = e.target.closest('[data-rpg-action]');
-          if (!action) return;
-          if (action.dataset.rpgAction === 'restart') this.restartArcadeGame('ctrlAltDefeat');
-          else this.handleRpgAction(action.dataset.rpgAction);
-        });
-      }
     },
 
     createArcadeGame(id, carryScore = 0, round = 1) {
@@ -4375,6 +4336,7 @@ const OFFICE_TERMINALS = {
           }
         }
       }
+      if (id === 'ctrlAltDefeat') this.stepServerRoom(dt);
       if (id === 'circuitBreaker') { this.updateCircuitBreaker(dt); this.renderCircuitBreaker(); }
       if (id === 'mortalKonfig') { this.updateMortalKonfig(dt); this.renderMortalKonfig(); }
     },
@@ -4385,7 +4347,7 @@ const OFFICE_TERMINALS = {
       if (id === 'bombmopper') this.renderBombmopper();
       if (id === 'stackOverflow') this.renderSolitaire();
       if (id === 'circuitBreaker') this.renderCircuitBreaker();
-      if (id === 'ctrlAltDefeat') this.renderCtrlAltDefeat();
+      // The server room renders on the cabinet texture.
       if (id === 'mortalKonfig') this.renderMortalKonfig();
     },
 
@@ -4416,12 +4378,6 @@ const OFFICE_TERMINALS = {
         if (key === 'n') this.restartArcadeGame('stackOverflow');
         if (key === 'u') this.handleSolitaireAction('undo');
         if (key === 'h') this.handleSolitaireAction('hint');
-      }
-      if (id === 'ctrlAltDefeat') {
-        if (key === 'a') this.handleRpgAction('attack');
-        if (key === 'p') this.handleRpgAction('patch');
-        if (key === 'o') this.handleRpgAction('overclock');
-        if (key === 'f') this.handleRpgAction('firewall');
       }
     },
 
@@ -5086,6 +5042,19 @@ const OFFICE_TERMINALS = {
         game.pickups.push({ lane: Math.floor(Math.random() * 3), y: -28, kind });
         game.pickupTimer = 2.6 + Math.random() * 1.8;
       }
+      game.gates ||= [];
+      game.linkTimer=(game.linkTimer ?? 3)-dt;
+      if(game.linkTimer<=0){
+        const lane=Math.floor(Math.random()*3), flank=lane===1?(Math.random()<.5?0:2):1;
+        game.obstacles=game.obstacles.filter(o=>o.y>70);
+        game.gates.push({lane,y:-34}); game.obstacles.push({lane:flank,y:-34,kind:'lock',hit:false});
+        game.spawnTimer=Math.max(game.spawnTimer,.52); game.linkTimer=3.8;
+      }
+      game.gates=game.gates.filter(gate=>{
+        gate.y+=(speed+170)*dt;
+        if(gate.y>=274 && gate.lane===game.lane){game.chain=(game.chain||0)+1;game.pickupBonus+=100*Math.min(8,game.chain);return false;}
+        if(gate.y>310){game.chain=0;return false;}return true;
+      });
       game.obstacles.forEach(item => { item.previousY = item.y; item.y += (speed + 170) * dt; });
       game.pickups.forEach(item => { item.previousY = item.y; item.y += (speed + 170) * dt; });
       game.pickups = game.pickups.filter(item => {
@@ -5107,6 +5076,7 @@ const OFFICE_TERMINALS = {
           game.shield = 0;
           game.fx.push({ text: 'BLOCK', ttl: 0.7 });
         } else {
+          game.chain=0;
           game.lives -= item.kind === 'spike' ? 2 : 1;
           game.invuln = 1.0;
           game.screenShake = 0.26;
@@ -5206,165 +5176,38 @@ const OFFICE_TERMINALS = {
       if (this.arcade.gamePaused && !game.over) this.drawArcadePauseOverlay(ctx);
     },
 
-    createCtrlAltDefeatGame(carryScore = 0, wave = 1) {
-      const game = {
-        wave,
-        nextRound: wave + 1,
-        turn: 1,
-        player: { hp: 72, maxHp: 72, patches: 3, guard: 0, heat: 0, combo: 0 },
-        enemy: null,
-        log: ['Incident queue online. Read the enemy intent, then make the call.'],
-        score: carryScore,
-        over: false
-      };
-      this.spawnRpgEnemy(game);
-      return game;
+    createCtrlAltDefeatGame(score=0,wave=1) {
+      const nodes=(wave%2?[[1,6],[7,1],[11,5]]:[[1,1],[7,6],[11,2]]).map(([x,y])=>({x,y,on:false}));
+      return {score,wave,nextRound:wave+1,nodes,x:0,y:0,hp:3,clock:Math.max(28,56-wave*2),grace:0,step:0,time:0,path:[],
+        drones:[0,3,7].map((y,i)=>({y,x:4+i*3,phase:4+i*3})),won:false,over:false};
     },
-
-    spawnRpgEnemy(game) {
-      const roster = [
-        { name: 'Null Pointer', color: '#45f7ff', sprite: 'null' },
-        { name: 'Cache Storm', color: '#ff4fd8', sprite: 'storm' },
-        { name: 'Config Drift', color: '#ffd34d', sprite: 'drift' },
-        { name: 'Deploy Freeze', color: '#7dff68', sprite: 'freeze' },
-        { name: 'Root Cause', color: '#ff5a6d', sprite: 'root' }
-      ];
-      const def = roster[(game.wave - 1) % roster.length];
-      const maxHp = 24 + game.wave * 9 + Math.floor(game.wave / 3) * 6;
-      const attack = 3 + Math.floor(game.wave * 0.8);
-      game.enemy = { ...def, hp: maxHp, maxHp, attack, intent: null };
-      this.rollRpgIntent(game);
-    },
-
-    rollRpgIntent(game) {
-      const enemy = game?.enemy;
-      if (!enemy) return;
-      const options = [
-        { label: 'PING', damage: enemy.attack, color: '#45f7ff' },
-        { label: 'SURGE', damage: enemy.attack + 3, color: '#ffd34d' },
-        { label: 'BREACH', damage: enemy.attack + 6, color: '#ff5a6d' }
-      ];
-      enemy.intent = options[Math.floor(Math.random() * options.length)];
-    },
-
-    handleRpgAction(action) {
-      const game = this.arcade?.games?.ctrlAltDefeat;
-      if (!game || game.over) return;
-      this.arcade.gamePaused = false;
-      if (!game.enemy) this.spawnRpgEnemy(game);
-      const player = game.player;
-      const enemy = game.enemy;
-      const roll = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
-      if (action === 'attack') {
-        const dmg = roll(8, 12) + player.combo * 2;
-        enemy.hp -= dmg;
-        player.combo = Math.min(4, player.combo + 1);
-        game.log.unshift(`Strike lands for ${dmg}. Combo ${player.combo}.`);
-      } else if (action === 'patch') {
-        if (player.patches <= 0) {
-          game.log.unshift('Patch kit empty. Defeat an incident to restock.');
-          this.renderCtrlAltDefeat();
-          return;
+    serverRackAt(x,y) { return x<0 || y<0 || x>12 || y>7 || (x%4===2 && [1,2,5,6].includes(y)); },
+    routeServerRoom(g,tx,ty) {
+      if(this.serverRackAt(tx,ty)) return;
+      const queue=[[g.x,g.y,[]]],seen=new Set([g.x+','+g.y]);
+      for(let i=0;i<queue.length;i++){
+        const [x,y,path]=queue[i];if(x===tx&&y===ty){g.path=path;return;}
+        for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0]]){
+          const nx=x+dx,ny=y+dy,key=nx+','+ny;
+          if(!this.serverRackAt(nx,ny)&&!seen.has(key)){seen.add(key);queue.push([nx,ny,[...path,[nx,ny]]]);}
         }
-        const heal = roll(16, 22);
-        player.hp = Math.min(player.maxHp, player.hp + heal);
-        player.patches -= 1;
-        player.heat = Math.max(0, player.heat - 2);
-        player.combo = 0;
-        game.log.unshift(`Patch restores ${heal} integrity.`);
-      } else if (action === 'overclock') {
-        const dmg = roll(15, 21) + player.heat * 3;
-        enemy.hp -= dmg;
-        player.heat += 1;
-        player.combo = 0;
-        game.log.unshift(`Overclock spikes ${enemy.name} for ${dmg}. Heat ${player.heat}.`);
-      } else if (action === 'firewall') {
-        player.guard = 12 + game.wave * 2;
-        player.heat = Math.max(0, player.heat - 1);
-        player.combo = 0;
-        game.log.unshift(`Firewall raises ${player.guard} guard.`);
-      } else {
-        return;
       }
-      if (enemy.hp <= 0) {
-        game.score += game.wave * 180 + Math.max(0, player.hp) * 4 + player.patches * 30;
-        game.won = true;
-        game.over = true;
-        game.nextRound = game.wave + 1;
-        game.log.unshift(`Incident ${game.wave} resolved. Queue escalates next run.`);
-        this.setArcadeScore('ctrlAltDefeat', game.score);
-        this.renderCtrlAltDefeat();
-        return;
-      }
-      let incoming = Math.max(1, enemy.intent.damage + player.heat - 1);
-      if (player.guard > 0) {
-        const blocked = Math.min(player.guard, incoming);
-        incoming -= blocked;
-        player.guard -= blocked;
-        game.log.unshift(`Firewall blocks ${blocked}.`);
-      }
-      if (incoming > 0) {
-        player.hp -= incoming;
-        game.log.unshift(`${enemy.name} uses ${enemy.intent.label} for ${incoming}.`);
-      }
-      if (player.hp <= 0) {
-        player.hp = 0;
-        game.over = true;
-        game.log.unshift('Admin down. Run archived.');
-        this.setArcadeScore('ctrlAltDefeat', game.score);
-      } else {
-        game.turn += 1;
-        this.rollRpgIntent(game);
-      }
-      this.renderCtrlAltDefeat();
     },
-
-    renderCtrlAltDefeat() {
-      if (!this.els.arcadeCanvas || !this.els.arcadeDomGame) return;
-      this.els.arcadeCanvas.classList.add('hidden');
-      this.els.arcadeDomGame.classList.remove('hidden');
-      const game = this.arcade.games.ctrlAltDefeat;
-      const player = game.player;
-      const enemy = game.enemy;
-      const hpBar = (value, max) => `<div class="arcade-rpg-bar"><span style="width:${Math.max(0, Math.min(100, (value / max) * 100))}%"></span></div>`;
-      const overlay = game.over ? `
-        <div class="arcade-result-overlay">
-          <div class="arcade-result-card pixel-result">
-            <h4>${game.won ? 'SHIFT SAVED' : 'RUN ENDED'}</h4>
-            <p>Score ${game.score}. High score ${this.getArcadeScore('ctrlAltDefeat')}.</p>
-            <button class="arcade-pixel-btn" type="button" data-rpg-action="restart">NEW RUN</button>
-          </div>
-        </div>` : '';
-      this.els.arcadeDomGame.innerHTML = `
-        <div class="arcade-mini-shell arcade-rpg-shell">
-          <div class="arcade-mini-hud">
-            <span>WAVE ${game.wave}/${game.maxWave}</span>
-            <span>SCORE ${game.score}</span>
-            <span>HI ${this.getArcadeScore('ctrlAltDefeat')}</span>
-          </div>
-          <div class="arcade-rpg-stage">
-            <div class="arcade-rpg-panel">
-              <div class="arcade-rpg-sprite admin"></div>
-              <h4>NOVA ADMIN</h4>
-              ${hpBar(player.hp, player.maxHp)}
-              <div class="arcade-rpg-stats">HP ${player.hp}/${player.maxHp} // PATCH ${player.patches} // HEAT ${player.heat} // SHIELD ${player.shield}</div>
-            </div>
-            <div class="arcade-rpg-panel enemy" style="--enemy-color:${enemy.color};">
-              <div class="arcade-rpg-sprite enemy"></div>
-              <h4>${enemy.name}</h4>
-              ${hpBar(enemy.hp, enemy.maxHp)}
-              <div class="arcade-rpg-stats">HP ${Math.max(0, enemy.hp)}/${enemy.maxHp} // ATK ${enemy.atkMin}-${enemy.atkMax}</div>
-            </div>
-          </div>
-          <div class="arcade-rpg-actions">
-            <button class="arcade-pixel-btn" type="button" data-rpg-action="attack">ATTACK</button>
-            <button class="arcade-pixel-btn" type="button" data-rpg-action="patch">PATCH</button>
-            <button class="arcade-pixel-btn" type="button" data-rpg-action="overclock">OVERCLOCK</button>
-            <button class="arcade-pixel-btn" type="button" data-rpg-action="firewall">FIREWALL</button>
-          </div>
-          <div class="arcade-rpg-log">${game.log.slice(0, 7).map(line => `<div>${this.arcadeEscape(line)}</div>`).join('')}</div>
-          ${overlay}
-        </div>`;
+    stepServerRoom(dt) {
+      const g=this.arcade.games.ctrlAltDefeat,k=this.arcade.keys;
+      if(!g||g.over)return;
+      g.time+=dt;g.clock=Math.max(0,g.clock-dt);g.grace=Math.max(0,g.grace-dt);g.step-=dt;
+      if(g.step<=0){
+        const dx=(k.d||k.arrowright?1:0)-(k.a||k.arrowleft?1:0),dy=(k.s||k.arrowdown?1:0)-(k.w||k.arrowup?1:0);
+        let spot;if(dx||dy){g.path=[];spot=[g.x+dx,g.y+(dx?0:dy)];}else spot=g.path.shift();
+        if(spot&&!this.serverRackAt(...spot)){[g.x,g.y]=spot;g.step=.12;}
+      }
+      for(const d of g.drones){const phase=(d.phase+g.time*Math.min(6,2+g.wave*.3))%24;d.x=12-Math.abs(12-phase);
+        if(g.grace<=0&&d.y===g.y&&Math.abs(d.x-g.x)<.65){g.hp--;g.grace=1.6;}}
+      const node=g.nodes.find(n=>!n.on&&n.x===g.x&&n.y===g.y);if(node){node.on=true;g.score+=150;}
+      if(g.clock<=0||g.hp<=0)g.over=true;
+      else if(g.x===12&&g.y===7&&g.nodes.every(n=>n.on)){g.over=g.won=true;g.score+=300+Math.ceil(g.clock)*10;}
+      if(g.over)this.setArcadeScore('ctrlAltDefeat',g.score);
     },
 
     createMortalKonfigGame(carryScore = 0, tier = 1) {
@@ -5402,7 +5245,11 @@ const OFFICE_TERMINALS = {
       attacker.attack.hit = true;
       const facingIncoming = Math.sign(attacker.x - defender.x) === defender.dir;
       const blocking = defender.block > 0 && facingIncoming;
-      const dmg = blocking ? Math.ceil(attacker.attack.dmg * 0.28) : attacker.attack.dmg;
+      if(blocking && defender.parry>0){
+        attacker.stun=.46; defender.counter=.55; game.message='PARRY! Strike now for a counter.';return;
+      }
+      const dmg = blocking ? Math.ceil(attacker.attack.dmg * 0.28) : attacker.attack.dmg * (attacker.counter>0?2:1);
+      attacker.counter=0;
       defender.hp -= dmg;
       defender.stun = blocking ? 0.08 : 0.18;
       game.message = `${attackerName === 'player' ? 'Player' : 'Kernel'} ${attacker.attack.kind} hits for ${dmg}.`;
@@ -5434,6 +5281,7 @@ const OFFICE_TERMINALS = {
         return;
       }
       game.round += 1;
+      game.windup=null;game.aiTimer=.48;
       game.player = { x: 150, y: 0, vy: 0, hp: 100, maxHp: 100, attack: null, block: 0, stun: 0, dir: 1 };
       const hp = 100 + game.tier * 20 + game.round * 14;
       game.enemy = { x: 500, y: 0, vy: 0, hp, maxHp: hp, attack: null, block: 0, stun: 0, dir: -1 };
@@ -5455,7 +5303,10 @@ const OFFICE_TERMINALS = {
       const aiSkill = game.aiSkill || (1 + (game.tier - 1) * 0.16 + (game.round - 1) * 0.14);
       player.dir = enemy.x >= player.x ? 1 : -1;
       enemy.dir = player.x >= enemy.x ? 1 : -1;
-      player.block = held('l') && player.stun <= 0 ? 0.12 : Math.max(0, player.block - dt);
+      player.parry=Math.max(0,(player.parry||0)-dt);player.counter=Math.max(0,(player.counter||0)-dt);
+      if(held('l')&&!player.guardHeld&&!player.attack&&player.stun<=0) player.parry=.15;
+      player.guardHeld=!!held('l');
+      player.block = held('l') && !player.attack && player.stun <= 0 ? 0.12 : Math.max(0, player.block - dt);
       if (player.stun > 0) player.stun -= dt;
       if (enemy.stun > 0) enemy.stun -= dt;
       if (player.stun <= 0 && player.block <= 0) {
@@ -5474,15 +5325,23 @@ const OFFICE_TERMINALS = {
       game.aiTimer -= dt;
       if (enemy.stun <= 0) {
         const dist = Math.abs(player.x - enemy.x);
-        const preferredRange = Math.max(62, 100 - aiSkill * 13);
-        if (dist > preferredRange) enemy.x += Math.sign(player.x - enemy.x) * moveSpeed * (0.58 + aiSkill * 0.18) * dt;
-        if (enemy.y === 0 && Math.random() < 0.003 + aiSkill * 0.0015) { enemy.vy = jump * (0.84 + Math.min(0.16, aiSkill * 0.04)); enemy.y = 1; }
-        enemy.block = player.attack && dist < 108 && Math.random() < Math.min(0.82, 0.38 + aiSkill * 0.16) ? 0.18 + aiSkill * 0.02 : Math.max(0, enemy.block - dt);
-        if (dist < 104 && game.aiTimer <= 0 && enemy.block <= 0) {
-          this.startFighterAttack(game, 'enemy', Math.random() < Math.min(0.78, 0.28 + aiSkill * 0.16) ? 'kick' : 'punch');
-          game.aiTimer = Math.max(0.24, 0.92 - aiSkill * 0.16);
+        // Commit to an approach, visible windup, strike, then recovery.
+        const style=(game.tier+game.round)%3;
+        const reach=style===1?86:65;
+        if(game.windup){
+          game.windup.left-=dt;
+          enemy.block=0;
+          if(game.windup.left<=0){this.startFighterAttack(game,'enemy',game.windup.kind);game.windup=null;game.aiTimer=Math.max(.28,.84-aiSkill*.08);}
+        } else if(!enemy.attack){
+          const dir=Math.sign(player.x-enemy.x);
+          if(dist>reach)enemy.x+=dir*moveSpeed*Math.min(1.42,.67+aiSkill*.11)*dt;
+          else if(game.aiTimer>0 && style===2)enemy.x-=dir*moveSpeed*.28*dt;
+          enemy.block=game.aiTimer>0 && player.attack && dist<95 ? .1:0;
+          if(dist<=reach+5 && game.aiTimer<=0){
+            game.windup={kind:dist>68||style===1?'kick':'punch',left:Math.max(.20,.55-aiSkill*.035)};
+          }
         }
-      }
+      } else game.windup=null;
       [player, enemy].forEach(fighter => {
         fighter.x = Math.max(54, Math.min(586, fighter.x));
         fighter.vy -= gravity * dt;
@@ -6437,22 +6296,107 @@ const OFFICE_TERMINALS = {
       this.buddyTimer = setTimeout(() => this.els.buddyBubble.classList.remove('show'), 1800);
     },
 
-    triggerIncidentAlert(incident) {
-      this.currentAlertIncidentId = incident.uid || null;
-      this.els.incidentAlertIcon.textContent = incident.icon || '🚨';
-      this.els.incidentAlertTitle.textContent = `${incident.boss ? 'BOSS INCIDENT: ' : ''}${incident.name} detected`;
-      this.els.incidentAlertText.textContent = `${incident.desc} Severity ${incident.severity.toFixed(1)}.${incident.boss ? ' This one is a table-slapper.' : ''}`;
-      this.els.incidentAlertBtn.textContent = 'Go to Incident';
-      this.els.incidentAlert.classList.remove('hidden');
-      clearTimeout(this.alertTimer);
-      this.alertTimer = setTimeout(() => this.hideIncidentAlert(), 5000);
-      if (this.app?.state?.currentSuiteTab === 'console') this.renderConsole();
+    bindNotificationApp(phone) {
+      const groups = {
+        Infrastructure: { manager:'Manager ready to hire', upgrade:'Upgrade available', tier:'Fleet milestone affordable' },
+        'Mission Board': { completion:'Mission results', mission:'Mission unlocked', teams:'All teams back' },
+        'Uplink Map': { region:'New area affordable', project:'Regional project ready' },
+        NOC: { roster:'Specialist ready to hire', incident:'Active incidents (always on)' }
+      };
+      this.noticeGroups = {};
+      const banners=document.getElementById('phoneBanners');
+      if(banners.showPopover){banners.popover='manual';banners.showPopover();}
+      const page = phone.querySelector('#notificationPage'), home = phone.querySelector('.phone-home');
+      const close = () => { page.hidden = true; home.hidden = false; };
+      phone.querySelector('#notificationBack').onclick = close;
+      phone.addEventListener('close', close);
+      for (const [station, entries] of Object.entries(groups)) {
+        const box = document.createElement('fieldset'), heading = document.createElement('legend');
+        heading.textContent = station; box.append(heading);
+        for (const [key, name] of Object.entries(entries)) {
+          this.noticeGroups[key] = station;
+          const label = document.createElement('label'), check = document.createElement('input');
+          check.type = 'checkbox'; check.disabled = key === 'incident'; check.dataset.pref = key;
+          check.onchange = () => { (this.app.state.notificationPrefs ||= {})[key] = check.checked; this.app.save(false); };
+          label.append(name, check); box.append(label);
+        }
+        page.querySelector('#notificationPrefs').append(box);
+      }
+      phone.querySelector('#notificationApp').onclick = () => {
+        for (const check of page.querySelectorAll('input')) check.checked = this.app.state.notificationPrefs?.[check.dataset.pref] !== false;
+        home.hidden = true; page.hidden = false; page.querySelector('button').focus();
+      };
+    },
+
+    rosterHireAvailable(def) {
+      return !this.app.state.hiredSpecialists[def.id] && this.app.meetsCondition(def.visibleWhen) && this.app.state.credits >= def.cost;
+    },
+
+    makePhoneBanner(station, title, detail) {
+      const card = document.createElement('article');
+      for (const [tag, content] of [['small','SHED MOBILE  /  ' + station],['strong',title],['span',detail]]) {
+        const el = document.createElement(tag); el.textContent = content; card.append(el);
+      }
+      return card;
+    },
+
+    phoneNotice(key, title, detail = '') {
+      if (this.app.state.notificationPrefs?.[key] === false || !this.noticeGroups) return;
+      const card = this.makePhoneBanner(this.noticeGroups[key], title, detail);
+      document.getElementById('stationBanners').append(card);
+      setTimeout(() => card.remove(), 5000);
+    },
+
+    refreshPhoneNotices() {
+      if (!this.noticeGroups) return;
+      const now = performance.now();
+      if (now < (this.nextNoticeCheck || 0)) return;
+      this.nextNoticeCheck = now + 500;
+      const app = this.app, state = app.state, live = new Set(), added = new Map();
+      const detect = (key, id, name, available) => {
+        if (!available) return;
+        const token = key + ':' + id;
+        live.add(token);
+        if (this.previousNotices && !this.previousNotices.has(token)) {
+          if (!added.has(key)) added.set(key, []);
+          added.get(key).push(name);
+        }
+      };
+      for (const def of DATA.generatorDefs) {
+        const gen = app.getGenState(def.id), next = DATA.milestoneDefs.find(m => m.count > gen.owned);
+        detect('manager',def.id,def.name,gen.owned && !gen.managerHired && state.credits >= app.getManagerCost(def));
+        if (next && app.canUnlockGenerator(def)) {
+          const qty = next.count - gen.owned;
+          detect('tier',def.id + next.count,def.name + ' x' + next.count,app.getRemainingCapacity() >= qty * app.getEffectiveCapacityUse(def) && state.credits >= app.costForQuantity(def,gen.owned,qty));
+        }
+      }
+      for (const d of DATA.upgradeDefs) detect('upgrade',d.id,d.name,!state.purchasedUpgrades[d.id] && app.meetsCondition(d.visibleWhen) && app.upgradeRequirementsMet(d) && app.canBuyUpgradeDef(d));
+      for (const d of DATA.questDefs) detect('mission',d.id,d.name,app.meetsCondition(d.visibleWhen));
+      detect('teams','full','All mission teams are available',app.getAvailableMissionTeams() === state.missionSlots);
+      for (const d of DATA.specialistDefs) detect('roster',d.id,d.name,this.rosterHireAvailable(d));
+      for (const d of DATA.regionDefs) {
+        detect('region',d.id,d.name,!state.unlockedRegions[d.id] && state.credits >= app.getRegionUnlockCost(d));
+        detect('project',d.id,d.project?.name || d.name,d.project && state.unlockedRegions[d.id] && !state.regionProjects[d.id] && state.credits >= (d.project.costCredits || 0) && state.research >= (d.project.costResearch || 0));
+      }
+      this.previousNotices = live;
+      const titles = {manager:'Manager ready',upgrade:'Upgrade available',tier:'Fleet milestone in reach',mission:'Mission unlocked',teams:'Teams ready',region:'New area in reach',project:'Project ready',roster:'Specialist ready'};
+      for (const [key, names] of added) this.phoneNotice(key,titles[key],names.slice(0,2).join(' / ') + (names.length > 2 ? ' +' + (names.length-2) : ''));
+      const stack = document.getElementById('incidentBanners');
+      const signature = state.activeIncidents.map(i => i.uid).join(',');
+      if (signature !== this.incidentSignature) {
+        this.incidentSignature = signature;
+        stack.replaceChildren(...state.activeIncidents.map(i => this.makePhoneBanner('NOC',i.name,'Active incident / Severity ' + i.severity.toFixed(1))));
+      }
+    },
+
+    triggerIncidentAlert() {
+      this.nextNoticeCheck = 0;
+      this.refreshPhoneNotices();
       this.playSiren();
     },
 
-    hideIncidentAlert() {
-      this.els.incidentAlert.classList.add('hidden');
-    },
+
+
 
     primeAudio() {
       const ctx = this.getAudioContext();

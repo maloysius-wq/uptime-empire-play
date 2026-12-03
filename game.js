@@ -2173,7 +2173,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       this.state.stats.missionsCompleted += 1;
       if (mission.focusRegionId && this.state.unlockedRegions[mission.focusRegionId]) this.addRegionMasteryXp(mission.focusRegionId, 6);
       if (!silent && window.UptimeEmpireUI) {
-        window.UptimeEmpireUI.toast(`${mission.name} complete.`);
+        window.UptimeEmpireUI.phoneNotice?.('completion', mission.name + ' complete', window.UptimeEmpireUI.describeMissionReward(mission.reward));
         window.UptimeEmpireUI.showBuddyLine('quest done');
         window.UptimeEmpireUI.playSound('missionComplete');
       }
@@ -2251,8 +2251,6 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       };
       this.state.activeIncidents.push(incident);
       if (window.UptimeEmpireUI) {
-        window.UptimeEmpireUI.toast(`${def.name} detected.`);
-        window.UptimeEmpireUI.showBuddyLine(def.boss ? 'that seems bad' : 'uh oh');
         window.UptimeEmpireUI.triggerIncidentAlert(incident);
       }
       this.scheduleNextIncident();

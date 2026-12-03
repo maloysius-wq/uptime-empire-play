@@ -9798,3 +9798,19 @@ body.office-world-mode.mobile-office-controls-visible:not(.arcade-active,.wall-p
   padding:54vh 0 0;pointer-events:none;
 }
 #officeBootStatus:not([hidden]){position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#102129;color:#b6e9d8;font:14px monospace}
+#phoneBanners { position:fixed; z-index:2200; top:max(12px,env(safe-area-inset-top)); right:12px; width:min(278px,42vw); pointer-events:none; font:13px/1.3 system-ui,sans-serif; }
+#phoneBanners article { display:grid; gap:2px; margin-bottom:6px; padding:9px 12px; border:1px solid #4e787a; border-left:3px solid #77dec7; border-radius:8px; background:#142629f5; color:#edfffb; box-shadow:0 3px 12px #0005; }
+#phoneBanners small { color:#a3dad1; font:10px monospace; }
+#phoneBanners span { color:#d3e1df; }
+#phoneBanners[popover]{bottom:auto;left:auto;margin:0;border:0;padding:0;background:transparent;overflow:visible;}
+#phoneBanners::backdrop{background:none;pointer-events:none;}
+#incidentBanners article { background:#381d28f5; border-color:#a65367; border-left-color:#ff849d; }
+#incidentBanners small::before { content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#ff7b93; animation:incidentBeacon 1.6s ease-in-out infinite alternate; }
+@keyframes incidentBeacon { to { opacity:.35; } }
+@media(prefers-reduced-motion:reduce){ #incidentBanners small::before { animation:none; } }
+#officePhone .phone-home[hidden],#notificationPage[hidden] { display:none!important; }
+#notificationPage { min-height:0; overflow:auto; padding:12px; color:white; background:#162838; }
+#notificationPage fieldset { border:0; padding:6px 0 12px; margin:0; }
+#notificationPage legend { color:#95e8d9; font:bold 12px monospace; }
+#notificationPage label { display:flex; align-items:center; justify-content:space-between; padding:6px 0; gap:8px; border-bottom:1px solid #ffffff20; font:13px system-ui; }
+#notificationPage input { accent-color:#67dfbf; }

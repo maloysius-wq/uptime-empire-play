@@ -4630,15 +4630,20 @@
         body.castShadow = true;
         body.receiveShadow = true;
         holder.add(body);
-        const marquee = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.18), new THREE.MeshStandardMaterial({ map: this.makeArcadeTexture('front'), transparent: true, alphaTest: 0.02, side: THREE.DoubleSide }));
-        marquee.position.set(0, 1.83, -0.37);
-        holder.add(marquee);
+        this.buildArchivePlate(holder,'arcadeMarquee',0.70,0.16,1.75,-0.335);
         cabinet = null;
       } else {
         holder.add(cabinet);
       }
 
-      this.buildArchivePlate(holder, 'arcadeMarquee', 0.72, 0.20, 2.10, -0.42);
+      if (cabinet) {
+        // Authored coordinates: the lightbox fills the header between the side cheeks.
+        const header = new THREE.Group();
+        header.position.set(0,13.90,2.52);
+        header.rotation.y = Math.PI;
+        cabinet.add(header);
+        this.buildArchivePlate(header,'arcadeMarquee',6.50,1.46,0,0);
+      }
       const screenPose = this.buildArcadeScreenDisplay(holder, cabinet);
       this.visualQATargets.arcade = {
         x: centerX + screenPose.x,
@@ -4691,8 +4696,16 @@
       ctx.strokeStyle = arcade ? '#86c8c0' : '#79593a'; ctx.lineWidth = 3;
       ctx.strokeRect(10, 10, w - 20, h - 20);
       ctx.fillStyle = arcade ? '#fce5a7' : '#382e25';
-      ctx.font = 'bold 40px Georgia'; ctx.fillText(arcade ? 'UPTIME  /  ARCADE' : 'Launch Promissory Note', 30, 59);
+      if (!arcade) { ctx.font='bold 40px Georgia';ctx.fillText('Launch Promissory Note',30,59); }
       if (arcade) {
+        ctx.fillStyle='#141326';ctx.fillRect(0,0,w,h);
+        for(let i=0;i<5;i++){
+          ctx.fillStyle=['#ef6385','#fcaa63','#f6cf73','#78e3cf','#549ea8'][i];
+          for(const side of [-1,1]){ctx.save();ctx.translate(side<0?0:w,0);ctx.scale(-side,1);ctx.beginPath();ctx.moveTo(0,16+i*14);ctx.lineTo(74-i*5,16+i*14);ctx.lineTo(110-i*5,4+i*14);ctx.lineTo(124-i*5,4+i*14);ctx.lineTo(78-i*5,23+i*14);ctx.lineTo(0,23+i*14);ctx.fill();ctx.restore();}
+        }
+        ctx.save();ctx.textAlign='center';ctx.font='italic 900 65px monospace';
+        ctx.fillStyle='#b44371';ctx.fillText('UPTIME ARCADE',w/2-3,74);
+        ctx.fillStyle='#ffe49a';ctx.fillText('UPTIME ARCADE',w/2,69);ctx.restore();
         const games = [['bombmopper','BM'],['stackOverflow','SO'],['circuitBreaker','CB'],['ctrlAltDefeat','CAD'],['mortalKonfig','MK']];
         games.forEach(([id, badge], i) => {
           const x = 30 + i * 145, clear = !!records.clears?.[id];
@@ -4943,6 +4956,19 @@
       const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.w + 0.08, spec.h + 0.08, 0.035), makeMat({ color: 0x17202a, emissive: 0x071018, emissiveIntensity: 0.08 }));
       frame.position.z = -0.012;
       group.add(frame);
+      // Give each mount a physical edge while keeping all hardware outside the artwork.
+      const timber = ['framed-cert','award-shelf','plant-wall','runbook-board'].includes(id);
+      const railMaterial = makeMat({color:timber?0x765443:0x485963,metalness:timber?.04:.52,roughness:timber?.71:.39});
+      if(!spec.clock && !spec.moon){
+        const rail=(w,h,x,y)=>{
+          const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,.035),railMaterial);
+          m.position.set(x,y,.008);group.add(m);
+        };
+        for(const side of [-1,1]){
+          rail(.025,spec.h+.05,side*(spec.w/2+.013),0);
+          rail(spec.w,.025,0,side*(spec.h/2+.013));
+        }
+      }
       if (id === 'neon-sign') {
         const backing = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h, 0.030), makeMat({ color: 0x130918, emissive: 0x130918, emissiveIntensity: 0.16 }));
         backing.position.z = 0.010;
@@ -5130,7 +5156,7 @@
         const isSnackShelf = id === 'snack-shelf';
         const shelfLevels = isSnackShelf ? [-0.14, 0.10] : [-0.10];
         const snackColors = [0xf15f6d, 0xf7cd61, 0x7edc8b, 0x58d8ff];
-        const snackBodyGeometry = isSnackShelf ? new THREE.BoxGeometry(0.12, 0.095, 0.075) : null;
+        const snackBodyGeometry = isSnackShelf ? new THREE.LatheGeometry([[.048,0],[.062,.014],[.072,.056],[.064,.091],[.058,.109]].map(([w,h])=>new THREE.Vector2(w,h)),10) : null;
         const snackSealGeometry = isSnackShelf ? new THREE.BoxGeometry(0.126, 0.012, 0.079) : null;
         const snackLabelGeometry = isSnackShelf ? new THREE.BoxGeometry(0.072, 0.032, 0.004) : null;
         const snackBodyMaterials = isSnackShelf ? snackColors.map(color => makeMat({ color, roughness: 0.58 })) : [];
@@ -5150,18 +5176,50 @@
           for (let i = 0; i < 4; i += 1) {
             const x = -spec.w * 0.30 + i * spec.w * 0.20;
             const shelfTop = y + 0.0225;
-            if (isSnackShelf) {
+            const piece = (geometry, color, dx, dy, z, rotation=0) => {
+              const mesh = new THREE.Mesh(geometry,makeMat({color,roughness:0.45}));
+              mesh.position.set(x+dx,shelfTop+dy,z); mesh.rotation.z=rotation; group.add(mesh); return mesh;
+            };
+            const box=(w,h,d,color,dx,dy,z,rot)=>piece(new THREE.BoxGeometry(w,h,d),color,dx,dy,z,rot);
+            const cylinder=(rt,rb,h,color,dy)=>piece(new THREE.CylinderGeometry(rt,rb,h,16),color,0,dy,0.10);
+            if (isSnackShelf && (i+level)%4===1) {
+              cylinder(.041,.041,.137,0x36a297,.0685);
+              cylinder(.042,.042,.009,0xc2d1d4,.139);
+              box(.046,.024,.005,0xffe8aa,0,.078,.14);
+              box(.016,.003,.021,0x394553,0,.145,.10);
+            } else if (isSnackShelf && (i+level)%4===2) {
+              for(let j=0;j<3;j++){box(.148,.027,.072,j%2?0xd6a155:0x743628,0,.014+j*.028,.10);box(.042,.029,.076,0xe8d5ae,-.016,.014+j*.028,.10);}
+            } else if (isSnackShelf && (i+level)%4===3) {
+              cylinder(.056,.039,.105,0xd7583c,.0525);cylinder(.059,.059,.009,0xffdf94,.109);
+              box(.052,.025,.006,0xffe6ba,0,.062,.148);
+            } else if (!isSnackShelf && i===1) {
+              box(.138,.019,.085,0x563929,0,.0095,.10);
+              box(.116,.14,.022,0x915e34,0,.084,.10);
+              box(.095,.113,.005,0xe5bf78,0,.085,.114);
+              for(let j=0;j<3;j++)box(.062-j*.01,.004,.002,0x72512f,0,.086-j*.014,.118);
+            } else if (!isSnackShelf && i===2) {
+              box(.12,.018,.072,0x253344,0,.009,.10);
+              const crystal=piece(new THREE.OctahedronGeometry(.067),0x87dbdb,0,.092,.10);crystal.scale.set(.8,1.15,.55);
+            } else if (!isSnackShelf && i===3) {
+              box(.12,.16,.03,0x273345,0,.08,.09);
+              box(.022,.077,.008,0x9f3144,-.015,.112,.109,-.40);
+              box(.022,.077,.008,0x457faf,.015,.112,.109,.40);
+              const coin=piece(new THREE.CylinderGeometry(.039,.039,.012,24),0xedbf62,0,.062,.115);coin.rotation.x=Math.PI/2;
+            } else if (isSnackShelf) {
               const variant = (i + level) % snackColors.length;
               const bodyY = shelfTop + 0.0475;
               const body = new THREE.Mesh(snackBodyGeometry, snackBodyMaterials[variant]);
-              body.position.set(x, bodyY, 0.095);
+              body.scale.z=.59;
+              body.position.set(x, shelfTop, 0.095);
               group.add(body);
               const seal = new THREE.Mesh(snackSealGeometry, snackSealMaterial);
-              seal.position.set(x, bodyY + 0.043, 0.095);
+              seal.scale.z=.42; seal.position.set(x, shelfTop + 0.108, 0.095);
               group.add(seal);
               const label = new THREE.Mesh(snackLabelGeometry, snackLabelMaterials[variant]);
               label.position.set(x, bodyY, 0.1345);
               group.add(label);
+              const chip=piece(new THREE.CircleGeometry(.018,3),0xffdc89,-.004,.054,.139,-.21);
+              chip.scale.x=1.32;
             } else {
               const trophy = new THREE.Mesh(trophyGeometry, trophyMaterial);
               trophy.position.set(x, shelfTop, 0.10);
@@ -5611,7 +5669,21 @@
         return texture;
       };
       const addBox = (w, h, d, color, x = 0, y = h / 2, z = 0, material = {}) => {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMat(Object.assign({ color }, material)));
+        const eased = !opts.boundsOnly && !material.map && !material.transparent && Math.min(w,h,d) >= .045;
+        const shape = new THREE.BoxGeometry(w,h,d,eased?3:1,eased?3:1,eased?3:1);
+        if(eased){
+          // Inset the intermediate vertices to make narrow edge bevels without changing the footprint.
+          const p=shape.attributes.position,n=shape.attributes.normal,half=[w/2,h/2,d/2],radius=Math.min(.014,w*.10,h*.10,d*.10);
+          for(let i=0;i<p.count;i++){
+            const v=[p.getX(i),p.getY(i),p.getZ(i)];
+            const normal=v.map((a,k)=>Math.abs(a)>half[k]*.8?Math.sign(a):0);
+            const length=Math.hypot(...normal);
+            if(!length)continue;
+            const coord=v.map((a,k)=>Math.sign(a)*(half[k]-radius)+radius*normal[k]/length);
+            p.setXYZ(i,...coord);n.setXYZ(i,...normal.map(a=>a/length));
+          }
+        }
+        const mesh=new THREE.Mesh(shape,makeMat(Object.assign({color},material)));
         mesh.position.set(x, y, z); group.add(mesh); return mesh;
       };
       const addCylinder = (rt, rb, h, color, x = 0, y = h / 2, z = 0, material = {}) => {
@@ -5666,9 +5738,9 @@
         this.buildPendantLightProp(group, { ghost: !!opts.ghost });
       } else if (id === 'corner-tube') {
         addCylinder(0.20, 0.23, 0.055, 0x172431, 0, 0.028);
-        addBox(0.13, 1.82, 0.13, 0x183c4c, 0, 0.935, 0, { emissive: 0x27687d, emissiveIntensity: 0.32, roughness: 0.30 });
-        addBox(0.092, 1.70, 0.012, 0x70f0ff, 0, 0.94, -0.071, { emissive: 0x4ce6ff, emissiveIntensity: 1.04, roughness: 0.25 });
-        addBox(0.16, 0.050, 0.16, 0x284c5d, 0, 1.87, 0, { emissive: 0x60e6ff, emissiveIntensity: 0.46 });
+        addCylinder(.067,.09,1.80,0x273641,0,.94);
+        addCylinder(.056,.056,1.69,0xc6fffa,0,.945,-.048,{emissive:0x5ad9dd,emissiveIntensity:.84});
+        for(const y of [.098,1.79])addCylinder(.093,.093,.062,0x425563,0,y,-.015);
         addFixtureLight(0x55dfff, 1.05, 3.2, 0, 1.18);
       } else if (id === 'duo-uplighter') {
         addCylinder(0.28, 0.32, 0.055, 0x1f2b35, 0, 0.028);
@@ -5793,13 +5865,22 @@
           rotor.userData.spin = opts.ghost ? 0 : 2.8 + index * 0.5;
           group.add(rotor);
         });
-        void mug;
+        addCylinder(.058,.058,.003,0x503021,0,.146,.01);
+        for(const x of [-.14,.14]){
+          addSupport([0,.219,0],[x,.224,0],.013,0x4e626a);
+          addCylinder(.017,.023,.026,0x344858,x,.236);
+        }
       } else if (id === 'desk-bonsai') {
-        addCylinder(0.09, 0.12, 0.12, 0x735039, 0, 0.06);
-        addCylinder(0.026, 0.038, 0.20, 0x72523a, 0, 0.19);
-        [[0, 0.31, 0], [-0.075, 0.27, 0.02], [0.075, 0.29, -0.02], [0.02, 0.36, -0.03]].forEach(([x, y, z], index) => {
-          const crown = new THREE.Mesh(new THREE.SphereGeometry(0.085 + (index % 2) * 0.012, 12, 10), makeMat({ color: [0x4ea466, 0x67bd75, 0x2f7b4d][index % 3] })); crown.position.set(x, y, z); crown.scale.set(1.15, 0.72, 0.92); group.add(crown);
-        });
+        addBox(.22,.068,.15,0x455a62,0,.049);
+        for(const x of [-.075,.075])addBox(.032,.018,.11,0x303941,x,.009);
+        addBox(.195,.010,.128,0x513e32,0,.085);
+        addTaperedSupport([-.034,.083,0],[.015,.20,0],.021,.037,0x76513a);
+        addTaperedSupport([.015,.19,0],[-.020,.31,-.012],.014,.024,0x80563c);
+        for(const [x,y,z,spread] of [[-.095,.245,.012,.082],[.088,.286,-.018,.075],[-.028,.345,-.024,.072]]){
+          addTaperedSupport([0,y-.08,0],[x,y,z],.008,.019,0x80563c);
+          const foliage=addJoint(spread,x,y,z,0x39774f);foliage.scale.set(1.1,.44,.86);
+          const tips=addJoint(spread*.73,x-.015,y+.014,z+.018,0x609557);tips.scale.set(1,.37,.88);
+        }
       } else if (id === 'projector-pad') {
         addCylinder(0.15, 0.18, 0.045, 0x172431, 0, 0.023, 0, { emissive: 0x123245, emissiveIntensity: 0.30 });
         addCylinder(0.070, 0.095, 0.10, 0x263b4d, 0, 0.095);
@@ -5830,7 +5911,13 @@
         addGlow(spec.w - 0.08, 0.014, 0.038, 0, 0.025, 0, 0x7c4dff);
         [-0.42, 0, 0.42].forEach(x => addGlow(0.18, 0.016, 0.046, x, 0.027, 0, x === 0 ? 0x68e9ff : 0xff72cf));
       } else if (id === 'floor-runner') {
-        addBox(spec.w, 0.020, spec.d, 0x263444, 0, 0.010);
+        const weave=surfaceTexture(192,384,(ctx,w,h)=>{
+          ctx.fillStyle='#354453';ctx.fillRect(0,0,w,h);
+          for(let y=0;y<h;y+=4){ctx.fillStyle=y%8?'#435565':'#293846';ctx.fillRect(0,y,w,1);}
+          for(let x=0;x<w;x+=6){ctx.fillStyle='#a7b6b524';ctx.fillRect(x,0,1,h);}
+          for(let x of [7,14,w-9,w-16]){ctx.fillStyle='#b7a884';ctx.fillRect(x,0,2,h);}
+        });
+        addBox(spec.w, 0.020, spec.d, 0xffffff, 0, 0.010,0,{map:weave,roughness:.98});
         [-1, 1].forEach(side => addGlow(0.035, 0.012, spec.d - 0.12, side * (spec.w / 2 - 0.045), 0.024, 0, 0x4de4d0));
         for (let z = -0.8; z <= 0.8; z += 0.4) addBox(0.62, 0.012, 0.045, 0x344a5b, 0, 0.024, z);
       } else if (id === 'hex-rug') {

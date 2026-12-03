@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Uptime Empire Expanded</title>
-  <link rel="stylesheet" href="style.css?v=caa7ce1082c8" />
+  <link rel="stylesheet" href="style.css?v=7a086ea7a924" />
   <link rel="stylesheet" href="fleet-ledger.css?v=b23217cdd5d8" />
 </head>
 <body class="office-world-mode">
@@ -18,14 +18,16 @@
   </div>
   <button class="desk-computer-close hidden" id="deskComputerCloseBtn" type="button">Esc / Close Computer</button>
   <button id="phoneToggle" type="button">Phone · Tab</button>
+  <aside id="phoneBanners" aria-label="Phone notifications" aria-live="polite"><div id="incidentBanners"></div><div id="stationBanners"></div></aside>
   <dialog id="officePhone" aria-label="Founder phone"><div class="phone-screen"><div class="phone-speaker"></div><header>SHED MOBILE <button type="button" id="phoneClose" aria-label="Put phone away">×</button></header><div class="phone-home"><h2>Founder phone</h2><p id="phoneReadout"></p>
   <div class="world-quick-actions" id="worldQuickActions" aria-label="Phone apps">
     <button class="world-action-btn" id="worldSuiteBtn" type="button" aria-label="Suite" title="Office suite upgrades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l8-4v18m0-12h6v12M8 9v2m0 3v2m8-3v2"/></svg></button>
     <button class="world-action-btn" id="worldShopBtn" type="button" aria-label="Shop" title="Shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l2-6h14l2 6m-18 0q2 4 5 0 2 4 5 0 2 4 5 0 2 3 3 0M5 12v8h14v-8M9 20v-6h5v6"/></svg></button>
     <button class="world-action-btn" id="worldSettingsBtn" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h2m4 0h12"/><circle cx="11" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button>
     <button hidden class="world-action-btn" id="ceilingApp" type="button" aria-label="Lights" title="Ceiling lighting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v3H3zM6 12l-2 4m8-4v6m6-6 2 4"/></svg></button>
+    <button class="world-action-btn" id="notificationApp" type="button" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zm5 3h4"/></svg></button>
   </div>
-  </div></div></dialog>
+  </div><section id="notificationPage" hidden><button type="button" id="notificationBack">‹ Apps</button><h2>Notifications</h2><div id="notificationPrefs"></div></section></div></dialog>
   <div class="mobile-office-controls" id="mobileOfficeControls" aria-label="Mobile office controls">
     <div class="mobile-move-control" id="mobileMoveControl" aria-label="Move">
       <div class="mobile-control-label">MOVE</div>
@@ -572,26 +574,14 @@
     </div>
   </div>
 
-  <div class="incident-alert hidden" id="incidentAlert">
-    <div class="incident-alert-card card">
-      <div class="incident-alert-icon" id="incidentAlertIcon">🚨</div>
-      <div>
-        <div class="incident-alert-title" id="incidentAlertTitle">Incident detected</div>
-        <div class="incident-alert-text" id="incidentAlertText">Something unhappy is happening.</div>
-      </div>
-      <div class="incident-alert-actions">
-        <button class="soft-btn" id="incidentAlertAckBtn">Acknowledge</button>
-        <button class="big-btn danger" id="incidentAlertBtn">Go to Incident</button>
-      </div>
-    </div>
-  </div>
+
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="fx-layer" id="fxLayer"></div>
 
   <script src="data.js?v=bb739a45829b"></script>
   <script src="save.js?v=dd1418f3a0bd"></script>
-  <script src="game.js?v=5de1e0810121"></script>
+  <script src="game.js?v=cfeded4b2caf"></script>
   <script src="assets/arcade_model_data.js?v=668dab13ec6d"></script>
   <template id="officeDeferredScripts">
     <script src="assets/server_ambience_audio_data.js?v=c193b8f881c5"></script>
@@ -609,7 +599,7 @@
   <script src="assets/aesthetic_floor_tile_data.js?v=ad77130516cb"></script>
   <script src="assets/scifi_floor_tile_data.js?v=81e439523cca"></script>
   <script src="assets/circuit_wall_texture_data.js?v=68b42bfca2f4"></script>
-  <script src="office3d.js?v=91d94a1b6a5a"></script>
+  <script src="office3d.js?v=9dbd522074f1"></script>
   <script>
     (() => {
       // Save migration and the radio menu need station metadata before audio is requested.
@@ -665,7 +655,7 @@
       defer('loadBackgroundMusicAudio', 'background_music', scene => scene.getRadioProfile().enabled);
     })();
   </script>
-  <script src="ui.js?v=2312800294fa"></script>
+  <script src="ui.js?v=585910d6b682"></script>
 
   <div class="modal-backdrop hidden" id="robotModal">
     <div class="modal card modal-narrow">

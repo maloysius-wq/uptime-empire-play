@@ -35,6 +35,29 @@ try {
   assert(await page.evaluate(() => [...document.fonts].some(f => f.family === 'Visor Pixel' && f.status === 'loaded')), 'pixel font loaded in office');
   const layoutCheck = !!process.env.UPTIME_MONITOR_LAYOUTS;
   const stationCheck = !!process.env.UPTIME_STATIONS_ONLY;
+  if(!layoutCheck && !stationCheck && !process.env.UPTIME_TERMINALS_ONLY){
+    await page.keyboard.press('Tab');
+    await page.locator('#notificationApp').click();
+    assert.equal(await page.locator('#notificationPage input:checked').count(),10);
+    assert(await page.locator('input[data-pref=incident]').isDisabled());
+    await page.locator('input[data-pref=manager]').uncheck();
+    await page.evaluate(()=>{
+      const ui=UptimeEmpireUI;
+      ui.phoneNotice('manager','Muted manager');
+      ui.phoneNotice('completion','Field repair complete','240 CC');
+      UptimeEmpire.state.activeIncidents.push({uid:'qa-phone',name:'Lab outage',severity:2,remaining:90,total:90,penalties:{},tags:[]});
+      ui.nextNoticeCheck=0;ui.refreshPhoneNotices();
+    });
+    assert.equal(await page.getByText('Muted manager',{exact:true}).count(),0);
+    assert(await page.locator('#incidentBanners').getByText('Lab outage').isVisible());
+    await page.locator('#stationBanners').getByText('Field repair complete').waitFor({state:'detached',timeout:15000});
+    assert(await page.locator('#incidentBanners').getByText('Lab outage').isVisible());
+    await page.evaluate(()=>{UptimeEmpire.state.activeIncidents=UptimeEmpire.state.activeIncidents.filter(i=>i.uid!=='qa-phone');UptimeEmpireUI.nextNoticeCheck=0;UptimeEmpireUI.refreshPhoneNotices()});
+    assert.equal(await page.locator('#incidentBanners').getByText('Lab outage').count(),0);
+    await page.locator('input[data-pref=manager]').check();
+    await page.keyboard.press('Tab');
+    await page.locator('#officePhone').waitFor({state:'hidden'});
+  }
   for (const name of process.env.UPTIME_TERMINALS_ONLY || layoutCheck || stationCheck ? [] : ['Shop','Settings','Suite']) {
     await page.keyboard.press('Tab');
     assert(await page.locator('#officePhone').isVisible());
@@ -254,6 +277,7 @@ try {
   await page.waitForFunction(() => window.__UPTIME_VISUAL_QA__?.status === 'ready', null, {timeout:90000});
   const missing = await page.evaluate(()=>['chairModel','keyboardModel','mouseModel','deskMonitorModel','raisingDeskModel','serverRackModel','pendantLightModel','lavaLampModel','aestheticFloorTileModel','sciFiFloorTileModel'].filter(name=>!UptimeEmpireUI.office3D[name]?.loaded));
   assert.deepEqual(missing,[],'uploaded model load failures');
+  await page.screenshot({path:resolve(output,'marquee.png')});
   await page.keyboard.press('e');
   await page.waitForFunction(() => UptimeEmpireUI.arcade.overlayOpen && !UptimeEmpireUI.office3D.arcadeTransition);
   const point = (x,y) => page.evaluate(([x,y]) => {
@@ -273,7 +297,7 @@ try {
     ['bombmopper',148,84,g=>g.cells.some(c=>c.revealed)],
     ['stackOverflow',46,90,g=>g.waste.length>0],
     ['circuitBreaker',143,160,g=>g.lane===0],
-    ['ctrlAltDefeat',72,299,g=>g.turn>1],
+    ['ctrlAltDefeat',96,284,g=>g.path.length>0||g.x!==0||g.y!==0],
     ['mortalKonfig',294,336,g=>!!g.player.attack || g.player.cooldown>0]
   ];
   for (const [i,[id,x,y,check]] of cases.entries()) {
