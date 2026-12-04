@@ -1037,8 +1037,10 @@ const OFFICE_TERMINALS = {
         slide(false);
       };
       launcher.onclick = showPhone;
-      this.phoneAudio = new Map(['phone_open','phone_close','phone_beep','notification','incident','incident_resolved'].map(name => {
+      const phoneMix = { phone_open: 0.7, phone_close: 0.7, phone_beep: 1, notification: 0.5, incident: 0.6, incident_resolved: 0.6 };
+      this.phoneAudio = new Map(Object.entries(phoneMix).map(([name, volume]) => {
         const clip = new Audio();
+        clip.volume = volume;
         clip.preload = 'auto';
         clip.src = 'assets/phone/' + name + '.wav';
         return [name, clip];
