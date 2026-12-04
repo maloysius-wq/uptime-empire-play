@@ -929,7 +929,7 @@ const OFFICE_TERMINALS = {
           const actionLabel = result.strategy === 'trace' ? 'Signal trace running.' : result.strategy === 'reroute' ? 'Traffic rerouted.' : 'Response team dispatched.';
           if (!result.resolved) this.toast(actionLabel);
           this.spawnPurchaseBurst(btn, result.resolved ? (result.boss ? 'boss' : 'fixed') : 'patch');
-          this.playSound(result.resolved ? 'achievement' : 'run');
+          if (!result.resolved) this.playSound('run');
         }
         this.app.renderAll();
       });
@@ -1015,6 +1015,7 @@ const OFFICE_TERMINALS = {
       const dismissPhone = (resume = true) => {
         if (!phone.open || closingPhone) return;
         closingPhone = true;
+        this.playPhoneSound('phone_close');
         slide(true).finished.then(() => {
           phone.close(); anchor.after(overlay); closingPhone = false;
           if (this.worldUtilityOpen) this.closeWorldUtility(false);
@@ -1029,12 +1030,24 @@ const OFFICE_TERMINALS = {
         document.getElementById('phoneReadout').textContent = this.app.formatNumber(this.app.state.credits) + ' CC  ·  ' + this.app.getAvailableMissionTeams() + ' teams available';
         phone.querySelector('.phone-screen').append(overlay);
         phone.showModal();
+        this.playPhoneSound('phone_open');
         const banners=document.getElementById('phoneBanners');
         if(banners.showPopover){banners.hidePopover();banners.showPopover();}
         phone.getAnimations().forEach(a => a.cancel());
         slide(false);
       };
       launcher.onclick = showPhone;
+      this.phoneAudio = new Map(['phone_open','phone_close','phone_beep','notification','incident','incident_resolved'].map(name => {
+        const clip = new Audio();
+        clip.preload = 'auto';
+        clip.src = 'assets/phone/' + name + '.wav';
+        return [name, clip];
+      }));
+      phone.addEventListener('click', event => {
+        if (!event.target.closest('button:enabled, [role="button"]:not([aria-disabled="true"]), summary, input[type="checkbox"]:enabled')) return;
+        this.phoneClickEvent = event;
+        this.playPhoneSound('phone_beep');
+      }, true);
       this.bindNotificationApp(phone);
       document.getElementById('phoneClose').onclick = () => dismissPhone();
       phone.oncancel = e => { e.preventDefault(); dismissPhone(); };
@@ -6339,6 +6352,7 @@ const OFFICE_TERMINALS = {
       if (this.app.state.notificationPrefs?.[key] === false || !this.noticeGroups) return;
       const card = this.makePhoneBanner(this.noticeGroups[key], title, detail);
       document.getElementById('stationBanners').append(card);
+      this.playPhoneSound('notification');
       setTimeout(() => card.remove(), 5000);
     },
 
@@ -6387,7 +6401,7 @@ const OFFICE_TERMINALS = {
     triggerIncidentAlert() {
       this.nextNoticeCheck = 0;
       this.refreshPhoneNotices();
-      this.playSiren();
+      this.playPhoneSound('incident');
     },
 
     showIncidentResolved(incident, researchReward) {
@@ -6396,6 +6410,7 @@ const OFFICE_TERMINALS = {
       this.refreshPhoneNotices();
       const card = this.makePhoneBanner('NOC', incident.name + ' resolved', '+' + this.app.formatNumber(researchReward) + ' RD');
       document.getElementById('stationBanners').prepend(card);
+      this.playPhoneSound('incident_resolved');
       setTimeout(() => card.remove(), 5000);
     },
 
@@ -6408,28 +6423,16 @@ const OFFICE_TERMINALS = {
       return ctx;
     },
 
-    playSiren() {
-      if (!this.app.state.soundEnabled) return;
-      const ctx = this.primeAudio();
-      if (!ctx) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(660, now);
-      for (let i = 0; i < 8; i += 1) {
-        osc.frequency.linearRampToValueAtTime(i % 2 === 0 ? 860 : 620, now + 0.22 * (i + 1));
-      }
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.05, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.9);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 2);
+    playPhoneSound(name) {
+      const clip = this.phoneAudio?.get(name);
+      if (!clip || !this.app.state.soundEnabled) return;
+      clip.currentTime = 0;
+      // Autoplay can be blocked before the first gesture; don't replay stale alerts later.
+      clip.play().catch(() => {});
     },
 
     playSound(kind = 'buy') {
-      if (!this.app.state.soundEnabled) return;
+      if (!this.app.state.soundEnabled || this.phoneClickEvent?.eventPhase) return;
       const ctx = this.primeAudio();
       if (!ctx) return;
       const now = ctx.currentTime;

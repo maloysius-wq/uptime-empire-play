@@ -2171,7 +2171,6 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       if (!silent && window.UptimeEmpireUI) {
         window.UptimeEmpireUI.phoneNotice?.('completion', mission.name + ' complete', window.UptimeEmpireUI.describeMissionReward(mission.reward));
         window.UptimeEmpireUI.showBuddyLine('quest done');
-        window.UptimeEmpireUI.playSound('missionComplete');
       }
       this.updateAchievements();
     },
