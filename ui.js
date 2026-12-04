@@ -1037,12 +1037,12 @@ const OFFICE_TERMINALS = {
         slide(false);
       };
       launcher.onclick = showPhone;
-      const phoneMix = { phone_open: 0.7, phone_close: 0.7, phone_beep: 1, notification: 0.5, incident: 0.6, incident_resolved: 0.6 };
-      this.phoneAudio = new Map(Object.entries(phoneMix).map(([name, volume]) => {
+      // Levels are mastered into the WAVs; don't attenuate them a second time here.
+      const phoneClips = { phone_open:'52ab902cf7f4', phone_close:'cceebd669441', phone_beep:'', notification:'be517de41aea', incident:'486a3bd3f775', incident_resolved:'46614471b3ac' };
+      this.phoneAudio = new Map(Object.entries(phoneClips).map(([name, revision]) => {
         const clip = new Audio();
-        clip.volume = volume;
         clip.preload = 'auto';
-        clip.src = 'assets/phone/' + name + '.wav';
+        clip.src = 'assets/phone/' + name + '.wav' + (revision ? '?v=' + revision : '');
         return [name, clip];
       }));
       phone.addEventListener('click', event => {
