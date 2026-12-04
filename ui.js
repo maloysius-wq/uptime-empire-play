@@ -927,7 +927,7 @@ const OFFICE_TERMINALS = {
         const result = this.app.respondToIncident(btn.dataset.id, btn.dataset.strategy || 'contain');
         if (result.ok) {
           const actionLabel = result.strategy === 'trace' ? 'Signal trace running.' : result.strategy === 'reroute' ? 'Traffic rerouted.' : 'Response team dispatched.';
-          this.toast(result.resolved ? (result.boss ? 'Boss incident resolved.' : 'Incident resolved.') : actionLabel);
+          if (!result.resolved) this.toast(actionLabel);
           this.spawnPurchaseBurst(btn, result.resolved ? (result.boss ? 'boss' : 'fixed') : 'patch');
           this.playSound(result.resolved ? 'achievement' : 'run');
         }
@@ -6388,6 +6388,15 @@ const OFFICE_TERMINALS = {
       this.nextNoticeCheck = 0;
       this.refreshPhoneNotices();
       this.playSiren();
+    },
+
+    showIncidentResolved(incident, researchReward) {
+      if (!this.noticeGroups) return;
+      this.nextNoticeCheck = 0;
+      this.refreshPhoneNotices();
+      const card = this.makePhoneBanner('NOC', incident.name + ' resolved', '+' + this.app.formatNumber(researchReward) + ' RD');
+      document.getElementById('stationBanners').prepend(card);
+      setTimeout(() => card.remove(), 5000);
     },
 
 

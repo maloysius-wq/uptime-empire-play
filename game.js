@@ -2286,7 +2286,7 @@ const QUEST_FOCUS_DURATION_MULT = 0.88;
       this.addResearch(researchReward);
       if (incident.boss) this.addIpFragments(Math.max(1, Math.round(incident.severity / 1.8)) + Math.floor(this.getBossRankValue(incident.typeId) / 2));
       if (!silent && window.UptimeEmpireUI) {
-        window.UptimeEmpireUI.toast(`${incident.name} resolved.`);
+        window.UptimeEmpireUI.showIncidentResolved?.(incident, researchReward);
         window.UptimeEmpireUI.showBuddyLine(incident.boss ? 'boss down' : 'fixed it');
       }
       this.updateAchievements();
